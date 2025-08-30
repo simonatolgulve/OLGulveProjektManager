@@ -1,0 +1,298 @@
+# Production Docker Compose override file
+# Uses built Docker images instead of local development setup
+
+services:
+  # API Service
+  api:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-api:${VERSION:-latest}
+    container_name: olgulve-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3333
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:6432/${POSTGRES_DB}?schema=public&pgbouncer=true
+      JWT_SECRET: ${JWT_SECRET}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+    ports:
+      - "3333:3333"
+    depends_on:
+      - pgbouncer
+      - rabbitmq
+      - minio
+    networks:
+      - olgulve-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3333/health', r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Web Application
+  web:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-web:${VERSION:-latest}
+    container_name: olgulve-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://api:3333}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - olgulve-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/health', r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # AI Services
+  ai-services:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-ai-services:${VERSION:-latest}
+    container_name: olgulve-ai-services
+    restart: unless-stopped
+    environment:
+      PYTHONUNBUFFERED: 1
+      PORT: 8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      RABBITMQ_QUEUE: document_processing
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: documents
+      MINIO_USE_SSL: false
+      ENABLE_CONSUMER: ${ENABLE_CONSUMER:-false}
+    ports:
+      - "8000:8000"
+    depends_on:
+      - rabbitmq
+      - minio
+    networks:
+      - olgulve-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Nginx Reverse Proxy (Production) with SSL
+  nginx:
+    image: nginx:alpine
+    container_name: olgulve-nginx-prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl/certs:/etc/nginx/ssl/certs:ro
+      - ./ssl/private:/etc/nginx/ssl/private:ro
+      - /var/www/certbot:/var/www/certbot:ro
+      - nginx-cache:/var/cache/nginx
+      - nginx-logs:/var/log/nginx
+    environment:
+      - SSL_CERT_PATH=/etc/nginx/ssl/certs
+      - SSL_KEY_PATH=/etc/nginx/ssl/private
+      - CORS_ORIGIN=${CORS_ORIGIN:-https://app.olgulve.no}
+    depends_on:
+      - web
+      - api
+      - ai-services
+    networks:
+      - olgulve-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Certbot for SSL certificate management
+  certbot:
+    image: certbot/certbot:latest
+    container_name: olgulve-certbot-prod
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:rw
+      - /var/lib/letsencrypt:/var/lib/letsencrypt:rw
+      - /var/www/certbot:/var/www/certbot:rw
+      - ./ssl:/ssl:rw
+      - ./ssl/renew-certificates.sh:/renew-certificates.sh:ro
+    command: >
+      sh -c "while :; do
+        certbot renew --webroot -w /var/www/certbot --quiet --deploy-hook '/renew-certificates.sh';
+        sleep 86400;
+      done"
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # PostgreSQL with Production Settings
+  postgres:
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    command: >
+      postgres
+      -c max_connections=200
+      -c shared_buffers=256MB
+      -c effective_cache_size=1GB
+      -c maintenance_work_mem=128MB
+      -c checkpoint_completion_target=0.9
+      -c wal_buffers=16MB
+      -c default_statistics_target=100
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c work_mem=1310kB
+      -c min_wal_size=1GB
+      -c max_wal_size=4GB
+      -c max_worker_processes=4
+      -c max_parallel_workers_per_gather=2
+      -c max_parallel_workers=4
+      -c max_parallel_maintenance_workers=2
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # PgBouncer with Production Settings
+  pgbouncer:
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # RabbitMQ with Production Settings
+  rabbitmq:
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # MinIO with Production Settings
+  minio:
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  nginx-cache:
+    driver: local
+  nginx-logs:
+    driver: local
+
+networks:
+  olgulve-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

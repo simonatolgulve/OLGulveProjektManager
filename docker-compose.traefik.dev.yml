@@ -1,0 +1,238 @@
+# Traefik Development Override
+# This file provides load balancing for development environment
+# Uses local source code with hot reload and development settings
+
+version: '3.8'
+
+services:
+  # Traefik Load Balancer (Development Configuration)
+  traefik:
+    image: traefik:v3.0
+    container_name: olgulve-traefik-dev
+    restart: unless-stopped
+    command:
+      # Global configuration
+      - --global.checkNewVersion=false
+      - --global.sendAnonymousUsage=false
+      
+      # API and Dashboard (insecure for dev)
+      - --api.dashboard=true
+      - --api.debug=true
+      - --api.insecure=true
+      
+      # Entry points
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.traefik.address=:8080
+      
+      # Docker provider
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=traefik-network
+      - --providers.docker.watch=true
+      
+      # Logging
+      - --log.level=DEBUG
+      - --accesslog=true
+      - --accesslog.filepath=/var/log/traefik/access.log
+      - --log.filepath=/var/log/traefik/traefik.log
+      
+      # Health check
+      - --ping=true
+      
+    ports:
+      - "80:80"     # HTTP
+      - "443:443"   # HTTPS (for testing)
+      - "8080:8080" # Dashboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./traefik/logs:/var/log/traefik
+    networks:
+      - traefik-network
+      - olgulve-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.traefik-dashboard.rule=PathPrefix(`/api`) || PathPrefix(`/dashboard`)"
+      - "traefik.http.routers.traefik-dashboard.service=api@internal"
+      - "traefik.http.routers.ping.rule=PathPrefix(`/ping`)"
+      - "traefik.http.routers.ping.service=ping@internal"
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # API Service (Development with hot reload)
+  api-dev:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: development
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: 3333
+      DATABASE_URL: postgresql://${POSTGRES_USER:-olgulve}:${POSTGRES_PASSWORD:-changeme}@pgbouncer:6432/${POSTGRES_DB:-olgulve_db}?schema=public&pgbouncer=true
+      JWT_SECRET: ${JWT_SECRET:-dev-secret}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-changeme}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-changeme}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme}
+    volumes:
+      - ./apps/api/src:/app/src:ro
+      - ./apps/api/prisma:/app/prisma:ro
+      - /app/node_modules
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - traefik-network
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3333/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      # Enable Traefik
+      - "traefik.enable=true"
+      
+      # HTTP Router
+      - "traefik.http.routers.api-dev.rule=Host(`localhost`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.api-dev.service=api-dev-service"
+      - "traefik.http.routers.api-dev.middlewares=dev-cors,strip-api-prefix"
+      
+      # Service configuration
+      - "traefik.http.services.api-dev-service.loadbalancer.server.port=3333"
+      - "traefik.http.services.api-dev-service.loadbalancer.healthcheck.path=/health"
+      - "traefik.http.services.api-dev-service.loadbalancer.healthcheck.interval=30s"
+      
+      # Strip /api prefix
+      - "traefik.http.middlewares.strip-api-prefix.stripprefix.prefixes=/api"
+      
+      # Development CORS
+      - "traefik.http.middlewares.dev-cors.headers.accesscontrolallowmethods=GET,OPTIONS,PUT,POST,DELETE,PATCH"
+      - "traefik.http.middlewares.dev-cors.headers.accesscontrolallowheaders=*"
+      - "traefik.http.middlewares.dev-cors.headers.accesscontrolalloworiginlist=http://localhost:3000,http://localhost:3001,http://localhost"
+      - "traefik.http.middlewares.dev-cors.headers.accesscontrolallowcredentials=true"
+
+  # Web Frontend (Development with hot reload)
+  web-dev:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      target: development
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: http://localhost/api
+      NEXTAUTH_URL: http://localhost
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dev-secret}
+    volumes:
+      - ./apps/web:/app:ro
+      - /app/.next
+      - /app/node_modules
+    depends_on:
+      - api-dev
+    networks:
+      - traefik-network
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      # Enable Traefik
+      - "traefik.enable=true"
+      
+      # HTTP Router
+      - "traefik.http.routers.web-dev.rule=Host(`localhost`)"
+      - "traefik.http.routers.web-dev.priority=1"
+      - "traefik.http.routers.web-dev.service=web-dev-service"
+      - "traefik.http.routers.web-dev.middlewares=dev-cors"
+      
+      # Service configuration
+      - "traefik.http.services.web-dev-service.loadbalancer.server.port=3000"
+      - "traefik.http.services.web-dev-service.loadbalancer.healthcheck.path=/api/health"
+      - "traefik.http.services.web-dev-service.loadbalancer.healthcheck.interval=30s"
+
+  # AI Services (Development)
+  ai-services-dev:
+    build:
+      context: ./apps/ai-services
+      dockerfile: Dockerfile
+      target: development
+    restart: unless-stopped
+    environment:
+      PYTHONUNBUFFERED: 1
+      PORT: 8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-changeme}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      RABBITMQ_QUEUE: document_processing
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-changeme}
+      MINIO_BUCKET: documents
+      MINIO_USE_SSL: false
+      ENABLE_CONSUMER: ${ENABLE_CONSUMER:-true}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme}
+    volumes:
+      - ./apps/ai-services/src:/app/src:ro
+      - ./apps/ai-services/models:/app/models
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - traefik-network
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    labels:
+      # Enable Traefik
+      - "traefik.enable=true"
+      
+      # HTTP Router
+      - "traefik.http.routers.ai-dev.rule=Host(`localhost`) && PathPrefix(`/ai`)"
+      - "traefik.http.routers.ai-dev.service=ai-dev-service"
+      - "traefik.http.routers.ai-dev.middlewares=dev-cors,strip-ai-prefix"
+      
+      # Service configuration
+      - "traefik.http.services.ai-dev-service.loadbalancer.server.port=8000"
+      - "traefik.http.services.ai-dev-service.loadbalancer.healthcheck.path=/health"
+      - "traefik.http.services.ai-dev-service.loadbalancer.healthcheck.interval=60s"
+      
+      # Strip /ai prefix
+      - "traefik.http.middlewares.strip-ai-prefix.stripprefix.prefixes=/ai"
+
+networks:
+  traefik-network:
+    external: true
+  olgulve-network:
+    external: true

@@ -1,0 +1,3201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+
+model User {
+  id                                         String                   @id @default(cuid())
+  email                                      String                   @unique
+  name                                       String?
+  password                                   String
+  role                                       UserRole                 @default(USER)
+  createdAt                                  DateTime                 @default(now())
+  updatedAt                                  DateTime                 @updatedAt
+  anonymizedAt                               DateTime?
+  anonymizationReason                        String?
+  processingRestricted                       Boolean?                 @default(false)
+  restrictionReason                          String?
+  lastActivityAt                             DateTime?
+  active                                     Boolean?                 @default(true)
+  deletedAt                                  DateTime?
+  timezone                                   String?                  @default("UTC")
+  AuditLog                                   AuditLog[]
+  GDPRRequest                                GDPRRequest[]
+  UserConsent                                UserConsent[]
+  annotation_assignments                     annotation_assignments[]
+  annotation_exports                         annotation_exports[]
+  annotation_projects                        annotation_projects[]
+  annotations_annotations_annotatorIdTousers annotations[]            @relation("annotations_annotatorIdTousers")
+  annotations_annotations_validatedByTousers annotations[]            @relation("annotations_validatedByTousers")
+  approvedFreezes                            ChangeFreeze[]           @relation("FreezeApprover")
+  createdFreezes                             ChangeFreeze[]           @relation("FreezeCreator")
+  approvedChangeOrders                       ChangeOrder[]            @relation("ChangeOrderApprover")
+  createdChangeOrders                        ChangeOrder[]            @relation("ChangeOrderCreator")
+  featureStatusChanges                       FeatureStatusHistory[]   @relation("FeatureStatusChanger")
+  createdFeatures                            Feature[]                @relation("FeatureCreator")
+  alerts                                     FinancialAlert[]         @relation("AlertRecipient")
+  financialTransactions                      FinancialTransaction[]   @relation("TransactionCreatedBy")
+  freezeOverrides                            FreezeViolation[]        @relation("FreezeViolationOverride")
+  invoices                                   Invoice[]                @relation("InvoiceCreator")
+  leadStatusChanges                          LeadStatusHistory[]      @relation("StatusChangeUser")
+  assignedLeads                              Lead[]                   @relation("LeadAssignee")
+  createdLeads                               Lead[]                   @relation("LeadCreator")
+  createdCampaigns                           NurturingCampaign[]      @relation("CampaignCreator")
+  approvedBudgets                            ProjectBudget[]          @relation("BudgetApprover")
+  createdBudgets                             ProjectBudget[]          @relation("BudgetCreator")
+  projects                                   Project[]
+  qaEntries                                  QAEntry[]                @relation("QAEntryCreator")
+  generatedQAReports                         QAReport[]               @relation("QAReportGenerator")
+  approvals                                  ReleaseApproval[]        @relation("ApprovalApprover")
+  rejections                                 ReleaseApproval[]        @relation("ApprovalRejector")
+  createdReleases                            Release[]                @relation("ReleaseCreator")
+  assignedReviewItems                        ReviewItem[]             @relation("ReviewItemAssignee")
+  reviewedItems                              ReviewItem[]             @relation("ReviewItemReviewer")
+  rollbackExecutions                         RollbackHistory[]        @relation("RollbackExecutor")
+  salesCases                                 SalesCase[]              @relation("SalesCaseOwner")
+  timeEntries                                TimeEntry[]              @relation("TimeEntryUser")
+  timeImports                                TimeImport[]             @relation("TimeImportUploader")
+  roles                                      UserRoleAssignment[]
+
+  // Customer Portal Relations
+  customerFeedbackResponses CustomerFeedback[]
+  sentMessages              ProjectMessage[]
+
+  @@map("users")
+}
+
+model Project {
+  id                     String                  @id @default(cuid())
+  name                   String
+  description            String?
+  status                 ProjectStatus           @default(PLANNING)
+  address                String?
+  city                   String?
+  postalCode             String?
+  projectType            String?
+  startDate              DateTime?
+  endDate                DateTime?
+  completedAt            DateTime?
+  totalValue             Decimal?                @db.Decimal(12, 2)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  userId                 String
+  salesCaseId            String?                 @unique
+  lastAuditedAt          DateTime?
+  deletedAt              DateTime?
+  archived               Boolean?                @default(false)
+  aiAnalysisResults      AIAnalysisResult[]
+  floorCodes             FloorCode[]
+  laborRates             ProjectLaborRate[]
+  productPrices          ProjectProductPrice[]
+  accountingIntegrations AccountingIntegration[]
+  cashFlowForecasts      CashFlowForecast[]
+  changeOrders           ChangeOrder[]
+  documents              Document[]
+  estimates              Estimate[]
+  alerts                 FinancialAlert[]        @relation("ProjectAlerts")
+  kpis                   FinancialKPI[]
+  transactions           FinancialTransaction[]
+  invoices               Invoice[]
+  budgets                ProjectBudget[]
+  salesCase              SalesCase?              @relation(fields: [salesCaseId], references: [id])
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  qaEntries              QAEntry[]
+  qaReports              QAReport[]
+  quotes                 Quote[]
+  reviewItems            ReviewItem[]
+  rooms                  Room[]
+  timeEntries            TimeEntry[]             @relation("ProjectTimeEntries")
+
+  // Customer Portal Relations
+  customers              CustomerProject[]
+  customerActivities     CustomerPortalActivity[]
+  customerNotifications  CustomerNotification[]
+  customerDocumentAccess CustomerDocumentAccess[]
+  customerFeedback       CustomerFeedback[]
+  messages               ProjectMessage[]
+  CostCenter             CostCenter?              @relation(fields: [costCenterId], references: [id])
+  costCenterId           String?
+  FinancialForecast      FinancialForecast[]
+
+  @@index([userId])
+  @@index([salesCaseId])
+  @@map("projects")
+}
+
+model Document {
+  id               String             @id @default(cuid())
+  filename         String
+  originalName     String
+  mimeType         String
+  fileSize         Int
+  status           DocumentStatus     @default(PENDING)
+  uploadPath       String
+  uploaderId       String?
+  metadata         Json?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  projectId        String?
+  estimateId       String?
+  lastAccessedAt   DateTime?
+  accessCount      Int?               @default(0)
+  deletedAt        DateTime?
+  archived         Boolean?           @default(false)
+  annotation_tasks annotation_tasks[]
+  estimate         Estimate?          @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  project          Project?           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reviewItems      ReviewItem[]
+  rooms            Room[]             @relation("RoomDocuments")
+
+  // Customer Portal Relations
+  customerAccess CustomerDocumentAccess[]
+
+  @@index([projectId])
+  @@index([estimateId])
+  @@map("documents")
+}
+
+model Lead {
+  id                 String              @id @default(cuid())
+  firstName          String
+  lastName           String
+  email              String              @unique
+  phone              String?
+  company            String?
+  status             LeadStatus          @default(NEW)
+  notes              String?
+  source             String?
+  assignedToId       String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  createdById        String?
+  ipAddress          String?
+  landingPage        String?
+  referralUrl        String?
+  userAgent          String?
+  utmCampaign        String?
+  utmContent         String?
+  utmMedium          String?
+  utmSource          String?
+  utmTerm            String?
+  consentGiven       Boolean?            @default(false)
+  consentDate        DateTime?
+  marketingOptOut    Boolean?            @default(false)
+  campaignExecutions CampaignExecution[]
+  conversionEvents   ConversionEvent[]
+  funnelProgressions FunnelProgression[]
+  attributions       LeadAttribution[]
+  engagements        LeadEngagement[]
+  scores             LeadScore[]
+  statusHistory      LeadStatusHistory[]
+  assignedTo         User?               @relation("LeadAssignee", fields: [assignedToId], references: [id])
+  createdBy          User?               @relation("LeadCreator", fields: [createdById], references: [id])
+  ruleExecutions     RuleExecution[]
+  salesCases         SalesCase[]
+
+  @@index([status])
+  @@index([createdById])
+  @@index([source])
+  @@index([utmSource])
+  @@index([utmCampaign])
+  @@map("leads")
+}
+
+model Role {
+  id          String               @id @default(cuid())
+  name        String               @unique
+  description String?
+  permissions Json
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  users       UserRoleAssignment[]
+
+  @@map("roles")
+}
+
+model UserRoleAssignment {
+  id         String   @id @default(cuid())
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+  assignedBy String?
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+  @@map("user_role_assignments")
+}
+
+model SalesCase {
+  id              String         @id @default(cuid())
+  caseNumber      String         @unique
+  title           String
+  description     String?
+  stage           SalesCaseStage @default(QUALIFICATION)
+  probability     Float          @default(0.1)
+  expectedRevenue Decimal?       @db.Decimal(12, 2)
+  actualRevenue   Decimal?       @db.Decimal(12, 2)
+  closeDate       DateTime?
+  wonDate         DateTime?
+  lostReason      String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  leadId          String?
+  ownerId         String
+  estimates       Estimate[]
+  project         Project?
+  lead            Lead?          @relation(fields: [leadId], references: [id])
+  owner           User           @relation("SalesCaseOwner", fields: [ownerId], references: [id])
+
+  @@index([ownerId])
+  @@index([leadId])
+  @@index([stage])
+  @@map("sales_cases")
+}
+
+model Estimate {
+  id             String             @id @default(cuid())
+  estimateNumber String             @unique
+  version        Int                @default(1)
+  status         EstimateStatus     @default(DRAFT)
+  subtotal       Decimal            @db.Decimal(12, 2)
+  taxAmount      Decimal            @db.Decimal(12, 2)
+  totalAmount    Decimal            @db.Decimal(12, 2)
+  discount       Float              @default(0)
+  validUntil     DateTime?
+  notes          String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  projectId      String
+  salesCaseId    String?
+  documents      Document[]
+  items          EstimateItem[]
+  lineItems      EstimateLineItem[]
+  project        Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  salesCase      SalesCase?         @relation(fields: [salesCaseId], references: [id])
+
+  @@index([projectId])
+  @@index([salesCaseId])
+  @@map("estimates")
+}
+
+model EstimateItem {
+  id              String         @id @default(cuid())
+  description     String
+  quantity        Float
+  unitPrice       Decimal        @db.Decimal(12, 2)
+  totalPrice      Decimal        @db.Decimal(12, 2)
+  discount        Float          @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  estimateId      String
+  pricebookItemId String?
+  estimate        Estimate       @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  pricebookItem   PricebookItem? @relation(fields: [pricebookItemId], references: [id])
+
+  @@index([estimateId])
+  @@map("estimate_items")
+}
+
+model EstimateLineItem {
+  id                  String             @id @default(cuid())
+  description         String
+  quantity            Float
+  unitPrice           Decimal            @db.Decimal(12, 2)
+  totalPrice          Decimal            @db.Decimal(12, 2)
+  discount            Float              @default(0)
+  category            String
+  sourceType          String
+  roomSpecificationId String?
+  pricebookItemId     String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  estimateId          String
+  estimate            Estimate           @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  pricebookItem       PricebookItem?     @relation(fields: [pricebookItemId], references: [id])
+  roomSpecification   RoomSpecification? @relation(fields: [roomSpecificationId], references: [id])
+
+  @@index([estimateId])
+  @@index([roomSpecificationId])
+  @@index([sourceType])
+  @@index([category])
+  @@map("estimate_line_items")
+}
+
+model PricebookItem {
+  id                 String                       @id @default(cuid())
+  sku                String                       @unique
+  name               String
+  description        String?
+  category           String
+  unitOfMeasure      String
+  basePrice          Decimal                      @db.Decimal(12, 2)
+  isActive           Boolean                      @default(true)
+  metadata           Json?
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+  coverage           Float?
+  wasteFactor        Float?                       @default(0.05)
+  estimateItems      EstimateItem[]
+  estimateLineItems  EstimateLineItem[]
+  componentVariants  EstimationComponentVariant[] @relation("ComponentVariantPricebook")
+  qaMaterialUsage    QAMaterialUsage[]            @relation("QAMaterialUsage")
+  roomSpecifications RoomSpecification[]
+
+  @@index([category])
+  @@index([isActive])
+  @@map("pricebook_items")
+}
+
+model Room {
+  id             String              @id @default(cuid())
+  name           String
+  roomType       String
+  area           Float?
+  perimeter      Float?
+  height         Float?
+  metadata       Json?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  projectId      String
+  documentId     String?
+  reviewItems    ReviewItem[]
+  specifications RoomSpecification[]
+  document       Document?           @relation("RoomDocuments", fields: [documentId], references: [id])
+  project        Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([documentId])
+  @@map("rooms")
+}
+
+model RoomSpecification {
+  id              String             @id @default(cuid())
+  specType        String
+  material        String
+  quantity        Float
+  unitOfMeasure   String
+  notes           String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  roomId          String
+  pricebookItemId String?
+  unitPrice       Decimal?           @db.Decimal(12, 2)
+  totalPrice      Decimal?           @db.Decimal(12, 2)
+  wasteFactor     Float?             @default(0.05)
+  coverage        Float?
+  calculatedArea  Float?
+  actualArea      Float?
+  perimeter       Float?
+  aiGenerated     Boolean            @default(false)
+  confidence      Float?
+  lineItems       EstimateLineItem[]
+  pricebookItem   PricebookItem?     @relation(fields: [pricebookItemId], references: [id])
+  room            Room               @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@index([specType])
+  @@index([aiGenerated])
+  @@map("room_specifications")
+}
+
+model Quote {
+  id           String      @id @default(cuid())
+  quoteNumber  String      @unique
+  version      Int         @default(1)
+  status       QuoteStatus @default(DRAFT)
+  documentPath String
+  subtotal     Decimal     @db.Decimal(12, 2)
+  vatAmount    Decimal     @db.Decimal(12, 2)
+  totalAmount  Decimal     @db.Decimal(12, 2)
+  validUntil   DateTime?
+  notes        String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  sentAt       DateTime?
+  acceptedAt   DateTime?
+  rejectedAt   DateTime?
+  projectId    String
+  project      Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([status])
+  @@map("quotes")
+}
+
+model ReviewItem {
+  id           String         @id @default(cuid())
+  type         ReviewItemType
+  title        String
+  description  String
+  confidence   Float
+  aiSuggestion String
+  source       String
+  priority     ReviewPriority @default(MEDIUM)
+  status       ReviewStatus   @default(PENDING)
+  metadata     Json?
+  reviewedAt   DateTime?
+  reviewedById String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  documentId   String?
+  projectId    String?
+  roomId       String?
+  assignedToId String?
+  assignedTo   User?          @relation("ReviewItemAssignee", fields: [assignedToId], references: [id])
+  document     Document?      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  project      Project?       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reviewedBy   User?          @relation("ReviewItemReviewer", fields: [reviewedById], references: [id])
+  room         Room?          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([priority])
+  @@index([assignedToId])
+  @@index([documentId])
+  @@index([projectId])
+  @@map("review_items")
+}
+
+model ChangeOrder {
+  id                String            @id @default(cuid())
+  changeOrderNumber String            @unique
+  version           Int               @default(1)
+  status            ChangeOrderStatus @default(DRAFT)
+  title             String
+  description       String?
+  subtotal          Decimal           @db.Decimal(12, 2)
+  taxAmount         Decimal           @db.Decimal(12, 2)
+  totalAmount       Decimal           @db.Decimal(12, 2)
+  discount          Float             @default(0)
+  validUntil        DateTime?
+  notes             String?
+  documentPath      String?
+  sentAt            DateTime?
+  approvedAt        DateTime?
+  rejectedAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  projectId         String
+  createdById       String
+  approvedById      String?
+  items             ChangeOrderItem[]
+  approvedBy        User?             @relation("ChangeOrderApprover", fields: [approvedById], references: [id])
+  createdBy         User              @relation("ChangeOrderCreator", fields: [createdById], references: [id])
+  project           Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([status])
+  @@index([createdById])
+  @@map("change_orders")
+}
+
+model ChangeOrderItem {
+  id            String      @id @default(cuid())
+  description   String
+  quantity      Float
+  unitPrice     Decimal     @db.Decimal(12, 2)
+  totalPrice    Decimal     @db.Decimal(12, 2)
+  discount      Float       @default(0)
+  notes         String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  changeOrderId String
+  changeOrder   ChangeOrder @relation(fields: [changeOrderId], references: [id], onDelete: Cascade)
+
+  @@index([changeOrderId])
+  @@map("change_order_items")
+}
+
+model LeadStatusHistory {
+  id          String      @id @default(cuid())
+  leadId      String
+  fromStatus  LeadStatus?
+  toStatus    LeadStatus
+  changedById String?
+  reason      String?
+  metadata    Json?
+  createdAt   DateTime    @default(now())
+  changedBy   User?       @relation("StatusChangeUser", fields: [changedById], references: [id])
+  lead        Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([createdAt])
+  @@map("lead_status_history")
+}
+
+model QAEntry {
+  id                   String            @id @default(cuid())
+  entryNumber          String            @unique
+  date                 DateTime
+  areaCompleted        String
+  description          String?
+  notes                String?
+  status               QAEntryStatus     @default(PENDING)
+  completionPercentage Float             @default(0)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  projectId            String
+  userId               String
+  project              Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user                 User              @relation("QAEntryCreator", fields: [userId], references: [id])
+  materialUsage        QAMaterialUsage[]
+  photos               QAPhoto[]
+
+  @@index([projectId])
+  @@index([userId])
+  @@index([date])
+  @@index([status])
+  @@map("qa_entries")
+}
+
+model QAPhoto {
+  id            String   @id @default(cuid())
+  filename      String
+  originalName  String
+  mimeType      String
+  fileSize      Int
+  uploadPath    String
+  thumbnailPath String?
+  description   String?
+  metadata      Json?
+  createdAt     DateTime @default(now())
+  qaEntryId     String
+  qaEntry       QAEntry  @relation(fields: [qaEntryId], references: [id], onDelete: Cascade)
+
+  @@index([qaEntryId])
+  @@map("qa_photos")
+}
+
+model QAMaterialUsage {
+  id              String         @id @default(cuid())
+  quantity        Float
+  unitOfMeasure   String
+  notes           String?
+  actualCost      Decimal?       @db.Decimal(12, 2)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  qaEntryId       String
+  pricebookItemId String?
+  pricebookItem   PricebookItem? @relation("QAMaterialUsage", fields: [pricebookItemId], references: [id])
+  qaEntry         QAEntry        @relation(fields: [qaEntryId], references: [id], onDelete: Cascade)
+
+  @@index([qaEntryId])
+  @@index([pricebookItemId])
+  @@map("qa_material_usage")
+}
+
+model QAReport {
+  id           String         @id @default(cuid())
+  reportNumber String         @unique
+  reportType   QAReportType
+  title        String
+  description  String?
+  filePath     String
+  fileSize     Int
+  status       QAReportStatus @default(GENERATING)
+  generatedAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  projectId    String
+  generatedBy  String
+  user         User           @relation("QAReportGenerator", fields: [generatedBy], references: [id])
+  project      Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([reportType])
+  @@index([status])
+  @@map("qa_reports")
+}
+
+model TimeEntry {
+  id          String      @id @default(cuid())
+  date        DateTime
+  startTime   DateTime
+  endTime     DateTime
+  hoursWorked Float
+  description String?
+  hourlyRate  Decimal?    @db.Decimal(12, 2)
+  totalCost   Decimal?    @db.Decimal(12, 2)
+  isApproved  Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  userId      String
+  projectId   String
+  importId    String?
+  import      TimeImport? @relation("TimeImportEntries", fields: [importId], references: [id])
+  project     Project     @relation("ProjectTimeEntries", fields: [projectId], references: [id], onDelete: Cascade)
+  user        User        @relation("TimeEntryUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([projectId])
+  @@index([date])
+  @@index([importId])
+  @@map("time_entries")
+}
+
+model TimeImport {
+  id             String           @id @default(cuid())
+  filename       String
+  originalName   String
+  fileSize       Int
+  status         TimeImportStatus @default(PENDING)
+  totalRows      Int              @default(0)
+  successfulRows Int              @default(0)
+  failedRows     Int              @default(0)
+  errorReport    Json?
+  summary        Json?
+  processedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  uploadedById   String
+  timeEntries    TimeEntry[]      @relation("TimeImportEntries")
+  uploadedBy     User             @relation("TimeImportUploader", fields: [uploadedById], references: [id])
+
+  @@index([uploadedById])
+  @@index([status])
+  @@index([createdAt])
+  @@map("time_imports")
+}
+
+model EstimationTemplate {
+  id          String                        @id @default(cuid())
+  name        String
+  description String?
+  category    String
+  subCategory String?
+  isDefault   Boolean                       @default(false)
+  isActive    Boolean                       @default(true)
+  metadata    Json?
+  createdAt   DateTime                      @default(now())
+  updatedAt   DateTime                      @updatedAt
+  createdById String?
+  components  EstimationTemplateComponent[]
+
+  @@index([category])
+  @@index([isActive])
+  @@index([isDefault])
+  @@map("estimation_templates")
+}
+
+model EstimationTemplateComponent {
+  id              String                       @id @default(cuid())
+  name            String
+  category        String
+  displayOrder    Int                          @default(0)
+  isRequired      Boolean                      @default(false)
+  defaultQuantity Float?
+  quantityFormula String?
+  unitOfMeasure   String
+  notes           String?
+  metadata        Json?
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+  templateId      String
+  variants        EstimationComponentVariant[]
+  template        EstimationTemplate           @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId])
+  @@index([category])
+  @@index([displayOrder])
+  @@map("estimation_template_components")
+}
+
+model EstimationComponentVariant {
+  id              String                      @id @default(cuid())
+  name            String
+  sku             String?
+  description     String?
+  unitPrice       Decimal                     @db.Decimal(12, 2)
+  isDefault       Boolean                     @default(false)
+  isActive        Boolean                     @default(true)
+  supplier        String?
+  leadTime        Int?
+  notes           String?
+  metadata        Json?
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+  componentId     String
+  pricebookItemId String?
+  component       EstimationTemplateComponent @relation(fields: [componentId], references: [id], onDelete: Cascade)
+  pricebookItem   PricebookItem?              @relation("ComponentVariantPricebook", fields: [pricebookItemId], references: [id])
+
+  @@index([componentId])
+  @@index([isActive])
+  @@index([sku])
+  @@map("estimation_component_variants")
+}
+
+model Feature {
+  id              String                 @id @default(cuid())
+  key             String                 @unique
+  name            String
+  description     String?
+  category        String
+  status          FeatureStatus          @default(DEVELOPMENT)
+  version         String                 @default("0.1.0")
+  releaseDate     DateTime?
+  rollbackDate    DateTime?
+  metadata        Json?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  createdById     String
+  dependents      FeatureDependency[]    @relation("FeatureDependents")
+  dependencies    FeatureDependency[]    @relation("FeatureDependencies")
+  statusHistory   FeatureStatusHistory[]
+  createdBy       User                   @relation("FeatureCreator", fields: [createdById], references: [id])
+  approvals       ReleaseApproval[]      @relation("ApprovalFeature")
+  releases        ReleaseFeature[]
+  rollbackHistory RollbackHistory[]
+  testResults     TestResult[]
+
+  @@index([status])
+  @@index([category])
+  @@index([createdById])
+  @@map("features")
+}
+
+model FeatureStatusHistory {
+  id          String         @id @default(cuid())
+  featureId   String
+  fromStatus  FeatureStatus?
+  toStatus    FeatureStatus
+  reason      String?
+  metadata    Json?
+  changedById String?
+  createdAt   DateTime       @default(now())
+  changedBy   User?          @relation("FeatureStatusChanger", fields: [changedById], references: [id])
+  feature     Feature        @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@index([featureId])
+  @@index([createdAt])
+  @@map("feature_status_history")
+}
+
+model FeatureDependency {
+  id             String         @id @default(cuid())
+  featureId      String
+  dependsOnId    String
+  dependencyType DependencyType @default(REQUIRED)
+  version        String?
+  description    String?
+  createdAt      DateTime       @default(now())
+  dependsOn      Feature        @relation("FeatureDependents", fields: [dependsOnId], references: [id], onDelete: Cascade)
+  feature        Feature        @relation("FeatureDependencies", fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@unique([featureId, dependsOnId])
+  @@index([featureId])
+  @@index([dependsOnId])
+  @@map("feature_dependencies")
+}
+
+model Release {
+  id            String            @id @default(cuid())
+  version       String            @unique
+  title         String
+  description   String?
+  status        ReleaseStatus     @default(PLANNED)
+  releaseType   ReleaseType       @default(MINOR)
+  targetDate    DateTime?
+  actualDate    DateTime?
+  rollbackDate  DateTime?
+  changelogPath String?
+  metadata      Json?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  createdById   String
+  approvals     ReleaseApproval[]
+  features      ReleaseFeature[]
+  createdBy     User              @relation("ReleaseCreator", fields: [createdById], references: [id])
+  rollbacks     RollbackHistory[]
+  freezes       ChangeFreeze[]    @relation("ReleaseFreezes")
+
+  @@index([status])
+  @@index([targetDate])
+  @@index([createdById])
+  @@map("releases")
+}
+
+model ReleaseFeature {
+  id        String   @id @default(cuid())
+  releaseId String
+  featureId String
+  included  Boolean  @default(true)
+  notes     String?
+  createdAt DateTime @default(now())
+  feature   Feature  @relation(fields: [featureId], references: [id], onDelete: Cascade)
+  release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@unique([releaseId, featureId])
+  @@index([releaseId])
+  @@index([featureId])
+  @@map("release_features")
+}
+
+model ReleaseApproval {
+  id           String         @id @default(cuid())
+  releaseId    String?
+  featureId    String?
+  type         ApprovalType
+  status       ApprovalStatus @default(PENDING)
+  approvedById String?
+  rejectedById String?
+  reason       String?
+  metadata     Json?
+  createdAt    DateTime       @default(now())
+  approvedAt   DateTime?
+  rejectedAt   DateTime?
+  approvedBy   User?          @relation("ApprovalApprover", fields: [approvedById], references: [id])
+  feature      Feature?       @relation("ApprovalFeature", fields: [featureId], references: [id], onDelete: Cascade)
+  rejectedBy   User?          @relation("ApprovalRejector", fields: [rejectedById], references: [id])
+  release      Release?       @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@index([releaseId])
+  @@index([featureId])
+  @@index([status])
+  @@index([type])
+  @@map("release_approvals")
+}
+
+model ChangeFreeze {
+  id           String            @id @default(cuid())
+  title        String
+  description  String?
+  reason       String
+  startDate    DateTime
+  endDate      DateTime
+  status       FreezeStatus      @default(ACTIVE)
+  exemptions   Json?
+  metadata     Json?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  createdById  String
+  approvedById String?
+  approvedBy   User?             @relation("FreezeApprover", fields: [approvedById], references: [id])
+  createdBy    User              @relation("FreezeCreator", fields: [createdById], references: [id])
+  violations   FreezeViolation[]
+  releases     Release[]         @relation("ReleaseFreezes")
+
+  @@index([status])
+  @@index([startDate])
+  @@index([endDate])
+  @@index([createdById])
+  @@map("change_freezes")
+}
+
+model FreezeViolation {
+  id           String       @id @default(cuid())
+  freezeId     String
+  featureKey   String
+  action       String
+  reason       String?
+  blocked      Boolean      @default(true)
+  overrideById String?
+  metadata     Json?
+  createdAt    DateTime     @default(now())
+  freeze       ChangeFreeze @relation(fields: [freezeId], references: [id], onDelete: Cascade)
+  overrideBy   User?        @relation("FreezeViolationOverride", fields: [overrideById], references: [id])
+
+  @@index([freezeId])
+  @@index([featureKey])
+  @@index([createdAt])
+  @@map("freeze_violations")
+}
+
+model TestResult {
+  id          String     @id @default(cuid())
+  featureId   String
+  testSuite   String
+  testType    TestType
+  status      TestStatus
+  coverage    Float?
+  duration    Int?
+  details     Json?
+  artifactUrl String?
+  buildId     String?
+  commitSha   String?
+  createdAt   DateTime   @default(now())
+  feature     Feature    @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@index([featureId])
+  @@index([testType])
+  @@index([status])
+  @@index([createdAt])
+  @@map("test_results")
+}
+
+model RollbackHistory {
+  id           String         @id @default(cuid())
+  releaseId    String?
+  featureId    String?
+  reason       String
+  fromVersion  String
+  toVersion    String
+  status       RollbackStatus @default(PLANNED)
+  executedAt   DateTime?
+  completedAt  DateTime?
+  metadata     Json?
+  createdAt    DateTime       @default(now())
+  executedById String?
+  executedBy   User?          @relation("RollbackExecutor", fields: [executedById], references: [id])
+  feature      Feature?       @relation(fields: [featureId], references: [id], onDelete: Cascade)
+  release      Release?       @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@index([releaseId])
+  @@index([featureId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("rollback_history")
+}
+
+model SystemUptime {
+  id           String       @id @default(cuid())
+  timestamp    DateTime     @default(now())
+  service      String
+  status       UptimeStatus
+  responseTime Int?
+  errorRate    Float?
+  metadata     Json?
+  incident     String?
+
+  @@index([service])
+  @@index([timestamp])
+  @@index([status])
+  @@map("system_uptime")
+}
+
+model LeadScore {
+  id               String           @id @default(cuid())
+  leadId           String
+  algorithmId      String
+  score            Float
+  confidence       Float
+  demographicScore Float            @default(0)
+  engagementScore  Float            @default(0)
+  behaviorScore    Float            @default(0)
+  companyScore     Float            @default(0)
+  calculatedAt     DateTime         @default(now())
+  version          String           @default("1.0")
+  metadata         Json?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  algorithm        ScoringAlgorithm @relation(fields: [algorithmId], references: [id])
+  lead             Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([algorithmId])
+  @@index([score])
+  @@index([calculatedAt])
+  @@map("lead_scores")
+}
+
+model ScoringAlgorithm {
+  id             String      @id @default(cuid())
+  name           String
+  version        String
+  description    String?
+  isActive       Boolean     @default(false)
+  isDefault      Boolean     @default(false)
+  config         Json
+  testGroup      String?
+  trafficPercent Float       @default(0)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  createdById    String?
+  scores         LeadScore[]
+
+  @@index([isActive])
+  @@index([isDefault])
+  @@index([testGroup])
+  @@map("scoring_algorithms")
+}
+
+model LeadEngagement {
+  id        String         @id @default(cuid())
+  leadId    String
+  type      EngagementType
+  channel   String
+  action    String
+  value     Float?
+  duration  Int?
+  source    String?
+  medium    String?
+  campaign  String?
+  content   String?
+  metadata  Json?
+  ipAddress String?
+  userAgent String?
+  timestamp DateTime       @default(now())
+  lead      Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([type])
+  @@index([timestamp])
+  @@index([channel])
+  @@map("lead_engagements")
+}
+
+model LeadAttribution {
+  id                 String    @default(cuid())
+  leadId             String
+  touchpointId       String
+  channel            String
+  source             String
+  medium             String
+  campaign           String?
+  content            String?
+  term               String?
+  touchpointOrder    Int
+  isFirstTouch       Boolean   @default(false)
+  isLastTouch        Boolean   @default(false)
+  attributionWeight  Float     @default(0)
+  revenueAttribution Decimal?  @db.Decimal(12, 2)
+  touchedAt          DateTime
+  conversionAt       DateTime?
+  referrerUrl        String?
+  landingPage        String?
+  sessionId          String?
+  metadata           Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  lead               Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@id([id, touchpointId])
+  @@index([leadId])
+  @@index([channel])
+  @@index([source])
+  @@index([campaign])
+  @@index([touchedAt])
+  @@index([isFirstTouch])
+  @@index([isLastTouch])
+  @@map("lead_attributions")
+}
+
+model CampaignPerformance {
+  id             String   @id @default(cuid())
+  campaignId     String   @unique
+  campaignName   String
+  impressions    Int      @default(0)
+  clicks         Int      @default(0)
+  leads          Int      @default(0)
+  conversions    Int      @default(0)
+  revenue        Decimal  @default(0) @db.Decimal(12, 2)
+  cost           Decimal  @default(0) @db.Decimal(12, 2)
+  ctr            Float    @default(0)
+  cpl            Decimal  @default(0) @db.Decimal(12, 2)
+  cpc            Decimal  @default(0) @db.Decimal(12, 2)
+  roas           Float    @default(0)
+  conversionRate Float    @default(0)
+  periodStart    DateTime
+  periodEnd      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([campaignId])
+  @@index([periodStart, periodEnd])
+  @@map("campaign_performance")
+}
+
+model LeadAnalytics {
+  id                    String   @id @default(cuid())
+  date                  DateTime
+  period                String   @default("daily")
+  newLeads              Int      @default(0)
+  qualifiedLeads        Int      @default(0)
+  convertedLeads        Int      @default(0)
+  lostLeads             Int      @default(0)
+  averageScore          Float    @default(0)
+  highScoreLeads        Int      @default(0)
+  mediumScoreLeads      Int      @default(0)
+  lowScoreLeads         Int      @default(0)
+  totalRevenue          Decimal  @default(0) @db.Decimal(12, 2)
+  averageDealSize       Decimal  @default(0) @db.Decimal(12, 2)
+  conversionRate        Float    @default(0)
+  averageConversionTime Int      @default(0)
+  sourceBreakdown       Json?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([date, period])
+  @@index([date])
+  @@index([period])
+  @@map("lead_analytics")
+}
+
+model FloorCode {
+  id                  String                    @id @default(cuid())
+  arkNumber           String
+  code                String
+  name                String
+  location            String
+  category            FloorCodeCategory
+  templateType        FloorTemplateType
+  groupNumber         Int                       @default(0)
+  totalSquareMeters   Float
+  averageRoomSize     Float
+  numberOfRooms       Int
+  squareMetersPerHour Float
+  pricePerSquareMeter Float                     @default(0)
+  totalPrice          Float                     @default(0)
+  materialCost        Float                     @default(0)
+  laborCost           Float                     @default(0)
+  dbPercentage        Float                     @default(28.57)
+  dbAmount            Float                     @default(0)
+  status              FloorCodeStatus           @default(DRAFT)
+  projectId           String
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  project             Project                   @relation(fields: [projectId], references: [id])
+  additionalItems     FloorCodeAdditionalItem[]
+  components          FloorCodeComponent[]
+
+  @@unique([projectId, arkNumber])
+  @@index([projectId])
+}
+
+model FloorCodeComponent {
+  id                  String        @id @default(cuid())
+  floorCodeId         String
+  type                ComponentType
+  productId           String?
+  customProduct       String?
+  thickness           Float?
+  quantity            Float
+  unit                String
+  formula             String?
+  unitPrice           Float
+  pricePerSquareMeter Float
+  totalPrice          Float
+  laborHours          Float         @default(0)
+  stackOrder          Int
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  floorCode           FloorCode     @relation(fields: [floorCodeId], references: [id], onDelete: Cascade)
+  product             Product?      @relation(fields: [productId], references: [id])
+
+  @@index([floorCodeId])
+}
+
+model FloorCodeAdditionalItem {
+  id          String    @id @default(cuid())
+  floorCodeId String
+  name        String
+  description String?
+  quantity    Float     @default(1)
+  unit        String    @default("stk")
+  unitPrice   Float
+  totalPrice  Float
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  floorCode   FloorCode @relation(fields: [floorCodeId], references: [id], onDelete: Cascade)
+
+  @@index([floorCodeId])
+}
+
+model Product {
+  id                 String                   @id @default(cuid())
+  code               String                   @unique
+  name               String
+  category           ComponentType
+  manufacturer       String?
+  defaultPrice       Float
+  unit               String
+  coverageRate       Float?
+  thickness          Float?
+  density            Float?
+  isActive           Boolean                  @default(true)
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  components         FloorCodeComponent[]
+  templateComponents FloorTemplateComponent[]
+  projectPrices      ProjectProductPrice[]
+
+  @@index([category])
+}
+
+model ProjectProductPrice {
+  id            String    @id @default(cuid())
+  projectId     String
+  productId     String
+  overridePrice Float
+  effectiveFrom DateTime  @default(now())
+  effectiveTo   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  product       Product   @relation(fields: [productId], references: [id])
+  project       Project   @relation(fields: [projectId], references: [id])
+
+  @@unique([projectId, productId])
+  @@index([projectId])
+}
+
+model FloorTemplate {
+  id                         String                   @id @default(cuid())
+  type                       FloorTemplateType
+  name                       String
+  description                String?
+  defaultSquareMetersPerHour Float
+  isActive                   Boolean                  @default(true)
+  createdAt                  DateTime                 @default(now())
+  updatedAt                  DateTime                 @updatedAt
+  components                 FloorTemplateComponent[]
+}
+
+model FloorTemplateComponent {
+  id               String        @id @default(cuid())
+  templateId       String
+  type             ComponentType
+  defaultProductId String?
+  defaultThickness Float?
+  stackOrder       Int
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  defaultProduct   Product?      @relation(fields: [defaultProductId], references: [id])
+  template         FloorTemplate @relation(fields: [templateId], references: [id])
+
+  @@index([templateId])
+}
+
+model LaborRate {
+  id                  String            @id @default(cuid())
+  templateType        FloorTemplateType
+  category            FloorCodeCategory
+  squareMetersPerHour Float
+  hourlyRate          Float
+  effectiveFrom       DateTime          @default(now())
+  effectiveTo         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@unique([templateType, category, effectiveFrom])
+  @@index([templateType, category])
+}
+
+model ProjectLaborRate {
+  id                  String             @id @default(cuid())
+  projectId           String
+  templateType        FloorTemplateType
+  category            FloorCodeCategory?
+  squareMetersPerHour Float
+  hourlyRate          Float?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  project             Project            @relation(fields: [projectId], references: [id])
+
+  @@unique([projectId, templateType, category])
+  @@index([projectId])
+}
+
+model AIAnalysisResult {
+  id                String   @id @default(cuid())
+  projectId         String
+  floorType         String
+  totalSquareMeters Float
+  averageRoomSize   Float
+  numberOfRooms     Int
+  roomDetails       Json
+  confidence        Float    @default(0.0)
+  processedAt       DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  project           Project  @relation(fields: [projectId], references: [id])
+
+  @@index([projectId])
+}
+
+model ProjectBudget {
+  id             String                 @id @default(cuid())
+  budgetNumber   String                 @unique
+  version        Int                    @default(1)
+  status         BudgetStatus           @default(DRAFT)
+  currency       String                 @default("DKK")
+  materials      Decimal                @db.Decimal(12, 2)
+  labor          Decimal                @db.Decimal(12, 2)
+  subcontractors Decimal                @db.Decimal(12, 2)
+  equipment      Decimal                @db.Decimal(12, 2)
+  overhead       Decimal                @db.Decimal(12, 2)
+  contingency    Decimal                @db.Decimal(12, 2)
+  totalBudget    Decimal                @db.Decimal(12, 2)
+  description    String?
+  notes          String?
+  validFrom      DateTime
+  validTo        DateTime?
+  isApproved     Boolean                @default(false)
+  approvedAt     DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  projectId      String
+  createdById    String
+  approvedById   String?
+  transactions   FinancialTransaction[]
+  approvedBy     User?                  @relation("BudgetApprover", fields: [approvedById], references: [id])
+  createdBy      User                   @relation("BudgetCreator", fields: [createdById], references: [id])
+  project        Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([status])
+  @@index([createdById])
+  @@map("project_budgets")
+}
+
+model FinancialTransaction {
+  id                String              @id @default(cuid())
+  transactionNumber String              @unique
+  type              TransactionType
+  category          TransactionCategory
+  amount            Decimal             @db.Decimal(12, 2)
+  currency          String              @default("DKK")
+  exchangeRate      Decimal?            @db.Decimal(8, 4)
+  amountDKK         Decimal             @db.Decimal(12, 2)
+  description       String
+  reference         String?
+  externalRef       String?
+  vatAmount         Decimal?            @db.Decimal(12, 2)
+  vatRate           Decimal?            @db.Decimal(5, 2)
+  transactionDate   DateTime
+  valueDate         DateTime?
+  dueDate           DateTime?
+  status            TransactionStatus   @default(PENDING)
+  isReconciled      Boolean             @default(false)
+  reconciledAt      DateTime?
+  accountingRef     String?
+  journalEntryId    String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  projectId         String
+  budgetId          String?
+  createdById       String
+  budget            ProjectBudget?      @relation(fields: [budgetId], references: [id])
+  createdBy         User                @relation("TransactionCreatedBy", fields: [createdById], references: [id])
+  project           Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invoice           Invoice?
+  CostCenter        CostCenter?         @relation(fields: [costCenterId], references: [id])
+  costCenterId      String?
+
+  @@index([projectId])
+  @@index([type])
+  @@index([category])
+  @@index([transactionDate])
+  @@index([status])
+  @@map("financial_transactions")
+}
+
+model Invoice {
+  id               String               @id @default(cuid())
+  invoiceNumber    String               @unique
+  type             InvoiceType          @default(CUSTOMER)
+  status           InvoiceStatus        @default(DRAFT)
+  currency         String               @default("DKK")
+  subtotal         Decimal              @db.Decimal(12, 2)
+  vatAmount        Decimal              @db.Decimal(12, 2)
+  vatRate          Decimal              @default(25.00) @db.Decimal(5, 2)
+  total            Decimal              @db.Decimal(12, 2)
+  customerName     String
+  customerAddress  String?
+  customerVatId    String?
+  customerEmail    String?
+  invoiceDate      DateTime
+  dueDate          DateTime
+  sentDate         DateTime?
+  paidDate         DateTime?
+  paymentStatus    PaymentStatus        @default(UNPAID)
+  paymentMethod    String?
+  paymentReference String?
+  pdfPath          String?
+  xmlPath          String?
+  accountingRef    String?
+  syncedAt         DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  projectId        String
+  transactionId    String               @unique
+  createdById      String
+  items            InvoiceItem[]
+  createdBy        User                 @relation("InvoiceCreator", fields: [createdById], references: [id])
+  project          Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  transaction      FinancialTransaction @relation(fields: [transactionId], references: [id])
+
+  @@index([projectId])
+  @@index([status])
+  @@index([invoiceDate])
+  @@index([dueDate])
+  @@index([paymentStatus])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  description String
+  quantity    Decimal  @db.Decimal(10, 3)
+  unitPrice   Decimal  @db.Decimal(12, 2)
+  amount      Decimal  @db.Decimal(12, 2)
+  vatRate     Decimal  @db.Decimal(5, 2)
+  vatAmount   Decimal  @db.Decimal(12, 2)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+model CashFlowForecast {
+  id               String         @id @default(cuid())
+  forecastDate     DateTime
+  period           ForecastPeriod
+  periodStart      DateTime
+  periodEnd        DateTime
+  expectedInflow   Decimal        @db.Decimal(12, 2)
+  expectedOutflow  Decimal        @db.Decimal(12, 2)
+  netCashFlow      Decimal        @db.Decimal(12, 2)
+  cumulativeFlow   Decimal        @db.Decimal(12, 2)
+  inflowBreakdown  Json
+  outflowBreakdown Json
+  confidence       Float          @default(0.8)
+  notes            String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  projectId        String
+  project          Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([forecastDate])
+  @@index([period])
+  @@map("cash_flow_forecasts")
+}
+
+model CurrencyRate {
+  id           String   @id @default(cuid())
+  fromCurrency String
+  toCurrency   String
+  rate         Decimal  @db.Decimal(10, 6)
+  rateDate     DateTime
+  source       String   @default("manual")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([fromCurrency, toCurrency, rateDate])
+  @@index([fromCurrency, toCurrency])
+  @@index([rateDate])
+  @@map("currency_rates")
+}
+
+model FinancialAlert {
+  id                 String        @id @default(cuid())
+  type               AlertType
+  severity           AlertSeverity
+  title              String
+  message            String
+  threshold          Decimal?      @db.Decimal(12, 2)
+  actualValue        Decimal?      @db.Decimal(12, 2)
+  status             AlertStatus   @default(ACTIVE)
+  acknowledgedAt     DateTime?
+  resolvedAt         DateTime?
+  notificationSent   Boolean       @default(false)
+  notificationSentAt DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  projectId          String?
+  userId             String?
+  project            Project?      @relation("ProjectAlerts", fields: [projectId], references: [id], onDelete: Cascade)
+  user               User?         @relation("AlertRecipient", fields: [userId], references: [id])
+
+  @@index([projectId])
+  @@index([type])
+  @@index([severity])
+  @@index([status])
+  @@map("financial_alerts")
+}
+
+model AccountingIntegration {
+  id                String              @id @default(cuid())
+  provider          AccountingProvider
+  providerAccountId String
+  accessToken       String?
+  refreshToken      String?
+  tokenExpiresAt    DateTime?
+  config            Json
+  mapping           Json
+  isActive          Boolean             @default(true)
+  lastSyncAt        DateTime?
+  syncErrors        Json?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  projectId         String
+  project           Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  syncLogs          AccountingSyncLog[]
+
+  @@unique([projectId, provider])
+  @@index([provider])
+  @@map("accounting_integrations")
+}
+
+model AccountingSyncLog {
+  id            String                @id @default(cuid())
+  operation     SyncOperation
+  entityType    String
+  entityId      String
+  externalRef   String?
+  status        SyncStatus
+  errorMessage  String?
+  requestData   Json?
+  responseData  Json?
+  syncedAt      DateTime              @default(now())
+  integrationId String
+  integration   AccountingIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+
+  @@index([integrationId])
+  @@index([status])
+  @@index([syncedAt])
+  @@map("accounting_sync_logs")
+}
+
+model CostCenter {
+  id          String         @id @default(cuid())
+  name        String
+  code        String         @unique
+  description String?
+  parentId    String?
+  type        CostCenterType @default(DEPARTMENT)
+  level       Int            @default(1)
+  active      Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  parent   CostCenter?  @relation("CostCenterHierarchy", fields: [parentId], references: [id])
+  children CostCenter[] @relation("CostCenterHierarchy")
+
+  budgets           CostCenterBudget[]
+  transactions      FinancialTransaction[]
+  projects          Project[]
+  FinancialForecast FinancialForecast[]
+
+  @@index([parentId])
+  @@map("cost_centers")
+}
+
+model CostCenterBudget {
+  id           String     @id @default(cuid())
+  costCenterId String
+  year         Int
+  period       String     @default("ANNUAL")
+  budgetType   BudgetType @default(OPERATIONAL)
+
+  plannedAmount Decimal  @db.Decimal(12, 2)
+  actualAmount  Decimal? @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  costCenter CostCenter @relation(fields: [costCenterId], references: [id], onDelete: Cascade)
+
+  variances BudgetVariance[]
+
+  @@unique([costCenterId, year, period])
+  @@map("cost_center_budgets")
+}
+
+model BudgetVariance {
+  id           String       @id @default(cuid())
+  budgetId     String
+  varianceType VarianceType
+  amount       Decimal      @db.Decimal(12, 2)
+  percentage   Float
+  description  String?
+
+  createdAt DateTime @default(now())
+
+  budget CostCenterBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+
+  @@index([budgetId])
+  @@map("budget_variances")
+}
+
+model FinancialForecast {
+  id           String       @id @default(cuid())
+  projectId    String?
+  costCenterId String?
+  forecastType ForecastType
+
+  projectedRevenue  Decimal? @db.Decimal(12, 2)
+  projectedExpenses Decimal? @db.Decimal(12, 2)
+  projectedProfit   Decimal? @db.Decimal(12, 2)
+
+  confidenceLevel Float?
+
+  forecastPeriod DateTime
+  createdAt      DateTime @default(now())
+
+  project    Project?    @relation(fields: [projectId], references: [id])
+  costCenter CostCenter? @relation(fields: [costCenterId], references: [id])
+
+  @@index([projectId])
+  @@index([costCenterId])
+  @@map("financial_forecasts")
+}
+
+model CustomerLifetimeValue {
+  id                String  @id @default(cuid())
+  customerId        String  @unique
+  totalRevenue      Decimal @db.Decimal(12, 2)
+  averageOrderValue Decimal @db.Decimal(12, 2)
+  purchaseFrequency Float
+  customerLifespan  Float
+
+  lastPurchaseDate      DateTime?
+  nextPredictedPurchase DateTime?
+
+  churnProbability Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("customer_lifetime_values")
+}
+
+model FinancialKPI {
+  id                String    @id @default(cuid())
+  kpiType           KPIType
+  period            KPIPeriod
+  periodStart       DateTime
+  periodEnd         DateTime
+  value             Decimal   @db.Decimal(15, 4)
+  target            Decimal?  @db.Decimal(15, 4)
+  previousValue     Decimal?  @db.Decimal(15, 4)
+  unit              String?
+  calculationMethod String?
+  notes             String?
+  calculatedAt      DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  projectId         String?
+  project           Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([kpiType])
+  @@index([period])
+  @@index([calculatedAt])
+  @@map("financial_kpis")
+}
+
+model NurturingCampaign {
+  id              String              @id @default(cuid())
+  name            String
+  description     String?
+  status          CampaignStatus      @default(DRAFT)
+  triggerType     CampaignTriggerType
+  targetAudience  Json
+  startDate       DateTime?
+  endDate         DateTime?
+  priority        Int                 @default(0)
+  isActive        Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  createdById     String
+  maxDuration     Int?
+  frequency       Json?
+  personalization Json?
+  timingRules     Json?
+  totalSent       Int                 @default(0)
+  totalOpened     Int                 @default(0)
+  totalClicked    Int                 @default(0)
+  totalConverted  Int                 @default(0)
+  totalRevenue    Decimal             @default(0) @db.Decimal(12, 2)
+  executions      CampaignExecution[]
+  metrics         CampaignMetrics[]
+  steps           CampaignStep[]
+  createdBy       User                @relation("CampaignCreator", fields: [createdById], references: [id])
+
+  @@map("nurturing_campaigns")
+}
+
+model CampaignStep {
+  id          String              @id @default(cuid())
+  campaignId  String
+  stepNumber  Int
+  name        String
+  contentType CampaignContentType
+  content     Json
+  delay       Int
+  conditions  Json?
+  isActive    Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  campaign    NurturingCampaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  executions  StepExecution[]
+
+  @@unique([campaignId, stepNumber])
+  @@map("campaign_steps")
+}
+
+model CampaignExecution {
+  id             String            @id @default(cuid())
+  campaignId     String
+  leadId         String
+  status         String
+  startedAt      DateTime          @default(now())
+  completedAt    DateTime?
+  lastStepAt     DateTime?
+  currentStep    Int               @default(0)
+  totalSteps     Int
+  metadata       Json?
+  campaign       NurturingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead           Lead              @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  stepExecutions StepExecution[]
+
+  @@unique([campaignId, leadId])
+  @@map("campaign_executions")
+}
+
+model StepExecution {
+  id           String            @id @default(cuid())
+  executionId  String
+  stepId       String
+  status       String
+  scheduledAt  DateTime
+  sentAt       DateTime?
+  openedAt     DateTime?
+  clickedAt    DateTime?
+  convertedAt  DateTime?
+  failedAt     DateTime?
+  errorMessage String?
+  metadata     Json?
+  execution    CampaignExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  step         CampaignStep      @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  @@map("step_executions")
+}
+
+model CampaignMetrics {
+  id              String            @id @default(cuid())
+  campaignId      String
+  date            DateTime          @db.Date
+  sent            Int               @default(0)
+  delivered       Int               @default(0)
+  opened          Int               @default(0)
+  clicked         Int               @default(0)
+  converted       Int               @default(0)
+  unsubscribed    Int               @default(0)
+  bounced         Int               @default(0)
+  revenue         Decimal           @default(0) @db.Decimal(12, 2)
+  cost            Decimal           @default(0) @db.Decimal(12, 2)
+  openRate        Float             @default(0)
+  clickRate       Float             @default(0)
+  conversionRate  Float             @default(0)
+  unsubscribeRate Float             @default(0)
+  bounceRate      Float             @default(0)
+  roi             Float             @default(0)
+  createdAt       DateTime          @default(now())
+  campaign        NurturingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, date])
+  @@map("campaign_metrics")
+}
+
+model FunnelStageDefinition {
+  id           String              @id @default(cuid())
+  name         String
+  stage        FunnelStage
+  description  String?
+  conditions   Json
+  order        Int
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  analytics    FunnelAnalytics[]
+  progressions FunnelProgression[]
+
+  @@unique([stage, order])
+  @@map("funnel_stage_definitions")
+}
+
+model FunnelProgression {
+  id               String                @id @default(cuid())
+  leadId           String
+  stageId          String
+  enteredAt        DateTime              @default(now())
+  exitedAt         DateTime?
+  duration         Int?
+  conversionEvents Json?
+  metadata         Json?
+  lead             Lead                  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  stage            FunnelStageDefinition @relation(fields: [stageId], references: [id], onDelete: Cascade)
+
+  @@map("funnel_progressions")
+}
+
+model ConversionEvent {
+  id        String              @id @default(cuid())
+  leadId    String
+  eventType ConversionEventType
+  eventData Json?
+  value     Decimal?            @db.Decimal(12, 2)
+  source    String?
+  campaign  String?
+  timestamp DateTime            @default(now())
+  sessionId String?
+  metadata  Json?
+  lead      Lead                @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, timestamp])
+  @@index([eventType, timestamp])
+  @@map("conversion_events")
+}
+
+model FunnelAnalytics {
+  id             String                @id @default(cuid())
+  stageId        String
+  date           DateTime              @db.Date
+  cohortId       String?
+  entries        Int                   @default(0)
+  exits          Int                   @default(0)
+  conversions    Int                   @default(0)
+  dropOffs       Int                   @default(0)
+  avgDuration    Float                 @default(0)
+  medianDuration Float                 @default(0)
+  totalValue     Decimal               @default(0) @db.Decimal(12, 2)
+  avgValue       Decimal               @default(0) @db.Decimal(12, 2)
+  conversionRate Float                 @default(0)
+  dropOffRate    Float                 @default(0)
+  velocity       Float                 @default(0)
+  createdAt      DateTime              @default(now())
+  stage          FunnelStageDefinition @relation(fields: [stageId], references: [id], onDelete: Cascade)
+
+  @@unique([stageId, date, cohortId])
+  @@map("funnel_analytics")
+}
+
+model LeadLifecycleRule {
+  id          String          @id @default(cuid())
+  name        String
+  description String?
+  fromStage   FunnelStage
+  toStage     FunnelStage
+  conditions  Json
+  actions     Json
+  priority    Int             @default(0)
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  executions  RuleExecution[]
+
+  @@map("lead_lifecycle_rules")
+}
+
+model RuleExecution {
+  id           String            @id @default(cuid())
+  ruleId       String
+  leadId       String
+  executedAt   DateTime          @default(now())
+  status       String
+  result       Json?
+  errorMessage String?
+  lead         Lead              @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  rule         LeadLifecycleRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@map("rule_executions")
+}
+
+model CohortDefinition {
+  id          String           @id @default(cuid())
+  name        String
+  description String?
+  criteria    Json
+  startDate   DateTime
+  endDate     DateTime?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  analysis    CohortAnalysis[]
+
+  @@map("cohort_definitions")
+}
+
+model CohortAnalysis {
+  id                String           @id @default(cuid())
+  cohortId          String
+  period            Int
+  periodType        String
+  totalLeads        Int              @default(0)
+  activeLeads       Int              @default(0)
+  convertedLeads    Int              @default(0)
+  revenue           Decimal          @default(0) @db.Decimal(12, 2)
+  retentionRate     Float            @default(0)
+  conversionRate    Float            @default(0)
+  avgRevenuePerLead Decimal          @default(0) @db.Decimal(12, 2)
+  lifetimeValue     Decimal          @default(0) @db.Decimal(12, 2)
+  createdAt         DateTime         @default(now())
+  cohort            CohortDefinition @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+
+  @@unique([cohortId, period, periodType])
+  @@map("cohort_analysis")
+}
+
+model ArchiveMetadata {
+  id              String   @id
+  dataType        String
+  createdAt       DateTime @default(now())
+  archivedAt      DateTime
+  recordCount     Int
+  sizeBytes       BigInt
+  checksum        String
+  location        String
+  retentionPolicy String
+  complianceProof Json?
+
+  @@index([archivedAt])
+  @@index([dataType])
+}
+
+model AuditLog {
+  id                    String           @id
+  timestamp             DateTime         @default(now())
+  eventType             AuditEventType
+  severity              String
+  riskLevel             String
+  userId                String?
+  userEmail             String?
+  userRole              String?
+  sessionId             String?
+  requestId             String
+  correlationId         String?
+  method                String
+  path                  String
+  query                 Json?
+  headers               Json?
+  ipAddress             String
+  ipAddressHash         String?
+  userAgent             String
+  deviceFingerprint     String?
+  statusCode            Int?
+  responseTime          Int?
+  responseSize          Int?
+  resourceId            String?
+  resourceType          String?
+  resourceOwner         String?
+  resourceTenant        String?
+  beforeState           Json?
+  afterState            Json?
+  dataDiff              Json?
+  changesSummary        String[]
+  fieldsModified        String[]
+  dataClassification    DataSensitivity?
+  dataSensitivityLevel  String?
+  personalDataInvolved  Boolean?         @default(false)
+  financialDataInvolved Boolean?         @default(false)
+  complianceFlags       String[]
+  gdprLawfulBasis       String?
+  dataRetentionPeriod   Int?
+  action                String
+  outcome               AuditOutcome
+  errorMessage          String?
+  errorCode             String?
+  errorStack            String?
+  threatLevel           ThreatLevel?
+  anomalyDetected       Boolean?         @default(false)
+  anomalyDetails        String?
+  metadata              Json?
+  tags                  String[]
+  checksumData          String?
+  integrityHash         String?
+  encryptedData         String?
+  location              Json?
+  environment           String?
+  serverHostname        String?
+  applicationVersion    String?
+  users                 User?            @relation(fields: [userId], references: [id])
+
+  @@index([anomalyDetected])
+  @@index([dataClassification])
+  @@index([eventType])
+  @@index([ipAddress])
+  @@index([outcome])
+  @@index([resourceId])
+  @@index([resourceType])
+  @@index([sessionId])
+  @@index([threatLevel])
+  @@index([timestamp])
+  @@index([userId])
+}
+
+model ComplianceReport {
+  id              String    @id
+  generatedAt     DateTime  @default(now())
+  reportType      String
+  period          Json
+  data            Json
+  summary         Json
+  recommendations String[]
+  generatedBy     String?
+  approvedBy      String?
+  approvedAt      DateTime?
+
+  @@index([generatedAt])
+  @@index([reportType])
+}
+
+model DataBreach {
+  id                  String    @id
+  detectedAt          DateTime  @default(now())
+  reportedAt          DateTime?
+  severity            String
+  affectedUsers       String[]
+  dataTypes           String[]
+  description         String
+  cause               String?
+  remediation         String?
+  notificationSent    Boolean   @default(false)
+  regulatorNotified   Boolean   @default(false)
+  investigationStatus String?
+  rootCause           String?
+  preventiveMeasures  String?
+
+  @@index([detectedAt])
+  @@index([severity])
+}
+
+model DeletionReport {
+  id                String   @id
+  executedAt        DateTime @default(now())
+  dataType          String
+  recordsProcessed  Int
+  recordsArchived   Int
+  recordsDeleted    Int
+  recordsAnonymized Int
+  errors            Json?
+  duration          Int
+  complianceProof   Json?
+
+  @@index([dataType])
+  @@index([executedAt])
+}
+
+model GDPRRequest {
+  id                String    @id
+  userId            String
+  type              GDPRRight
+  status            String
+  requestedAt       DateTime  @default(now())
+  completedAt       DateTime?
+  requestDetails    Json?
+  responseDetails   Json?
+  verificationToken String?
+  approvedBy        String?
+  rejectionReason   String?
+  users             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([requestedAt])
+  @@index([status])
+  @@index([type])
+  @@index([userId])
+}
+
+model RetentionPolicy {
+  id                   String            @id
+  dataType             String
+  retentionDays        Int
+  archiveBeforeDelete  Boolean           @default(false)
+  complianceFramework  String[]
+  description          String
+  legalBasis           String
+  purgeStrategy        RetentionStrategy
+  archiveLocation      String?
+  notifyBeforeDeletion Boolean           @default(false)
+  notificationDays     Int?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime
+
+  @@index([dataType])
+}
+
+model UserConsent {
+  id          String      @id
+  userId      String
+  type        ConsentType
+  granted     Boolean
+  grantedAt   DateTime?
+  withdrawnAt DateTime?
+  version     String
+  ipAddress   String?
+  userAgent   String?
+  details     Json?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime
+  users       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([granted])
+  @@index([type])
+  @@index([userId])
+}
+
+model annotation_agreements {
+  id               String                @id
+  taskId           String
+  annotationType   AnnotationElementType
+  agreementLevel   AgreementLevel
+  confidence       Float                 @default(0)
+  iouScore         Float?
+  consensusData    Json?
+  participantCount Int                   @default(0)
+  notes            String?
+  createdAt        DateTime              @default(now())
+  annotation_tasks annotation_tasks      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  annotations      annotations[]         @relation("AgreementAnnotations")
+
+  @@index([agreementLevel])
+  @@index([taskId])
+}
+
+model annotation_assignments {
+  id                  String              @id
+  taskId              String
+  projectId           String
+  annotatorId         String
+  status              AssignmentStatus    @default(ASSIGNED)
+  assignedAt          DateTime            @default(now())
+  startedAt           DateTime?
+  completedAt         DateTime?
+  timeSpent           Int?
+  qualityScore        Float?
+  notes               String?
+  users               User                @relation(fields: [annotatorId], references: [id])
+  annotation_projects annotation_projects @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  annotation_tasks    annotation_tasks    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  annotations         annotations[]
+
+  @@unique([taskId, annotatorId])
+  @@index([annotatorId])
+  @@index([status])
+}
+
+model annotation_exports {
+  id                  String              @id
+  projectId           String
+  format              ExportFormat        @default(COCO)
+  status              ExportStatus        @default(PENDING)
+  filePath            String?
+  fileName            String
+  fileSize            Int?
+  includeValidated    Boolean             @default(true)
+  includeUnvalidated  Boolean             @default(false)
+  filterCriteria      Json?
+  metadata            Json?
+  createdAt           DateTime            @default(now())
+  completedAt         DateTime?
+  createdBy           String
+  users               User                @relation(fields: [createdBy], references: [id])
+  annotation_projects annotation_projects @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([status])
+}
+
+model annotation_project_metrics {
+  id                      String              @id
+  projectId               String
+  date                    DateTime            @default(now())
+  totalTasks              Int                 @default(0)
+  completedTasks          Int                 @default(0)
+  pendingTasks            Int                 @default(0)
+  totalAnnotations        Int                 @default(0)
+  validatedAnnotations    Int                 @default(0)
+  avgConfidence           Float               @default(0)
+  avgAgreementScore       Float               @default(0)
+  interAnnotatorAgreement Float               @default(0)
+  qualityScore            Float               @default(0)
+  avgTimePerTask          Float               @default(0)
+  throughput              Float               @default(0)
+  uncertaintySamples      Int                 @default(0)
+  diversitySamples        Int                 @default(0)
+  modelConfidence         Float?              @default(0)
+  annotation_projects     annotation_projects @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, date])
+  @@index([date])
+}
+
+model annotation_projects {
+  id                         String                       @id
+  name                       String
+  description                String?
+  type                       AnnotationType               @default(FLOOR_PLAN)
+  status                     AnnotationProjectStatus      @default(ACTIVE)
+  targetAccuracy             Float?                       @default(0.95)
+  consensusThreshold         Int                          @default(2)
+  createdAt                  DateTime                     @default(now())
+  updatedAt                  DateTime
+  creatorId                  String
+  annotation_assignments     annotation_assignments[]
+  annotation_exports         annotation_exports[]
+  annotation_project_metrics annotation_project_metrics[]
+  users                      User                         @relation(fields: [creatorId], references: [id])
+  annotation_tasks           annotation_tasks[]
+
+  @@index([status])
+  @@index([type])
+}
+
+model annotation_tasks {
+  id                     String                   @id
+  projectId              String
+  documentId             String
+  name                   String
+  description            String?
+  priority               AnnotationPriority       @default(MEDIUM)
+  status                 AnnotationTaskStatus     @default(PENDING)
+  dueDate                DateTime?
+  requiresConsensus      Boolean                  @default(true)
+  minAnnotations         Int                      @default(2)
+  maxAnnotations         Int                      @default(5)
+  activeLearningSeed     Boolean                  @default(false)
+  confidenceThreshold    Float?                   @default(0.8)
+  metadata               Json?
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime
+  annotation_agreements  annotation_agreements[]
+  annotation_assignments annotation_assignments[]
+  documents              Document                 @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  annotation_projects    annotation_projects      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  annotations            annotations[]
+
+  @@index([activeLearningSeed])
+  @@index([documentId])
+  @@index([priority])
+  @@index([projectId])
+  @@index([status])
+}
+
+model annotations {
+  id                                   String                  @id
+  taskId                               String
+  assignmentId                         String?
+  annotatorId                          String
+  type                                 AnnotationElementType
+  data                                 Json
+  confidence                           Float?                  @default(1.0)
+  notes                                String?
+  isValidated                          Boolean                 @default(false)
+  validatedBy                          String?
+  validatedAt                          DateTime?
+  version                              Int                     @default(1)
+  parentId                             String?
+  metadata                             Json?
+  createdAt                            DateTime                @default(now())
+  updatedAt                            DateTime
+  users_annotations_annotatorIdTousers User                    @relation("annotations_annotatorIdTousers", fields: [annotatorId], references: [id])
+  annotation_assignments               annotation_assignments? @relation(fields: [assignmentId], references: [id])
+  annotations                          annotations?            @relation("annotationsToannotations", fields: [parentId], references: [id])
+  other_annotations                    annotations[]           @relation("annotationsToannotations")
+  annotation_tasks                     annotation_tasks        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  users_annotations_validatedByTousers User?                   @relation("annotations_validatedByTousers", fields: [validatedBy], references: [id])
+  annotation_agreements                annotation_agreements[] @relation("AgreementAnnotations")
+
+  @@index([annotatorId])
+  @@index([createdAt])
+  @@index([isValidated])
+  @@index([taskId])
+  @@index([type])
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  MANAGER
+}
+
+enum ProjectStatus {
+  PLANNING
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum DocumentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL
+  NEGOTIATION
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum SalesCaseStage {
+  QUALIFICATION
+  NEEDS_ANALYSIS
+  PROPOSAL
+  NEGOTIATION
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum EstimateStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum ReviewItemType {
+  DOCUMENT
+  ROOM_DETECTION
+  MEASUREMENT
+  MATERIAL_CLASSIFICATION
+  OBJECT_DETECTION
+}
+
+enum ReviewStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  NEEDS_CLARIFICATION
+}
+
+enum ReviewPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ChangeOrderStatus {
+  DRAFT
+  SENT
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum QAEntryStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  APPROVED
+  REJECTED
+}
+
+enum QAReportType {
+  PROGRESS_SUMMARY
+  MATERIAL_USAGE
+  PHOTO_DOCUMENTATION
+  COMPLETION_REPORT
+  DAILY_LOG
+}
+
+enum QAReportStatus {
+  GENERATING
+  READY
+  FAILED
+}
+
+enum TimeImportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  PARTIAL
+}
+
+enum FeatureStatus {
+  DEVELOPMENT
+  TESTING
+  STAGING
+  PRODUCTION
+  DEPRECATED
+  ROLLBACK
+}
+
+enum DependencyType {
+  REQUIRED
+  OPTIONAL
+  CONFLICTING
+}
+
+enum ReleaseStatus {
+  PLANNED
+  IN_PROGRESS
+  TESTING
+  READY
+  DEPLOYED
+  ROLLED_BACK
+  CANCELLED
+}
+
+enum ReleaseType {
+  MAJOR
+  MINOR
+  PATCH
+  HOTFIX
+}
+
+enum ApprovalType {
+  TECHNICAL
+  BUSINESS
+  SECURITY
+  COMPLIANCE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum FreezeStatus {
+  PLANNED
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+enum TestType {
+  UNIT
+  INTEGRATION
+  E2E
+  PERFORMANCE
+  SECURITY
+  ACCESSIBILITY
+}
+
+enum TestStatus {
+  PASSED
+  FAILED
+  SKIPPED
+  ERROR
+}
+
+enum RollbackStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum UptimeStatus {
+  UP
+  DOWN
+  DEGRADED
+  MAINTENANCE
+}
+
+enum EngagementType {
+  EMAIL_OPEN
+  EMAIL_CLICK
+  WEBSITE_VISIT
+  CONTENT_DOWNLOAD
+  FORM_SUBMIT
+  PHONE_CALL
+  MEETING_SCHEDULED
+  DEMO_REQUEST
+  QUOTE_REQUEST
+  SOCIAL_ENGAGEMENT
+  CHAT_MESSAGE
+  VIDEO_VIEW
+  DOCUMENT_VIEW
+  CUSTOM
+}
+
+enum FloorCodeCategory {
+  SMALL_ROOM
+  STANDARD_ROOM
+  LARGE_ROOM
+}
+
+enum FloorTemplateType {
+  OPRETNING
+  OPRETNING_HULDAEK
+  ISOLERING
+  LYDDUG
+  VARMEGULV
+  EPOXY
+  COMBINED
+}
+
+enum ComponentType {
+  FLYDESMORTEL
+  STOJREDUKTION
+  LYDMATTE
+  ISOLERING
+  KANTBAND
+  PRIMER
+  RENHOVLING
+  NIVELERING
+  VARMEGULV
+  TOPCOAT
+  OTHER
+}
+
+enum FloorCodeStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum BudgetStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+  ADJUSTMENT
+}
+
+enum TransactionCategory {
+  MATERIALS
+  LABOR
+  SUBCONTRACTOR
+  EQUIPMENT
+  OVERHEAD
+  REVENUE
+  VAT
+  INTEREST
+  OTHER
+}
+
+enum TransactionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  POSTED
+  RECONCILED
+  CANCELLED
+}
+
+enum InvoiceType {
+  CUSTOMER
+  VENDOR
+  CREDIT_NOTE
+  DEBIT_NOTE
+}
+
+enum CostCenterType {
+  DEPARTMENT
+  DIVISION
+  PROJECT
+  PRODUCT_LINE
+  CORPORATE
+  REGIONAL
+}
+
+enum BudgetType {
+  OPERATIONAL
+  CAPITAL
+  STRATEGIC
+  MARKETING
+  RESEARCH
+}
+
+enum VarianceType {
+  POSITIVE
+  NEGATIVE
+  NEUTRAL
+}
+
+enum ForecastType {
+  REVENUE
+  EXPENSES
+  PROFIT
+  CASH_FLOW
+  INVESTMENT
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  VIEWED
+  OVERDUE
+  PAID
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  OVERDUE
+  REFUNDED
+}
+
+enum ForecastPeriod {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum AlertType {
+  BUDGET_OVERRUN
+  CASH_FLOW_WARNING
+  PAYMENT_OVERDUE
+  PROFIT_MARGIN_LOW
+  REVENUE_TARGET_MISSED
+  COST_SPIKE
+  INVOICE_DUE
+  INTEGRATION_ERROR
+}
+
+enum AlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AlertStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  RESOLVED
+  DISMISSED
+}
+
+enum AccountingProvider {
+  ECONOMIC
+  DINERO
+  FORTNOX
+  BILLY
+  VISMA
+  SAP
+  SAGE
+  QUICKBOOKS
+  MANUAL
+}
+
+enum SyncOperation {
+  CREATE
+  UPDATE
+  DELETE
+  SYNC
+  VALIDATE
+}
+
+enum SyncStatus {
+  SUCCESS
+  FAILED
+  PARTIAL
+  PENDING
+  SKIPPED
+}
+
+enum KPIType {
+  GROSS_MARGIN
+  NET_MARGIN
+  PROFIT_MARGIN
+  CASH_FLOW
+  BUDGET_VARIANCE
+  COST_PER_SQUARE_METER
+  REVENUE_PER_PROJECT
+  ACCOUNTS_RECEIVABLE
+  ACCOUNTS_PAYABLE
+  WORKING_CAPITAL
+  ROI
+  DAYS_SALES_OUTSTANDING
+}
+
+enum KPIPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+  YTD
+  CUSTOM
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum CampaignTriggerType {
+  TIME_BASED
+  BEHAVIOR_BASED
+  SCORE_BASED
+  LIFECYCLE_STAGE
+  ENGAGEMENT_BASED
+  INACTIVITY_BASED
+}
+
+enum CampaignContentType {
+  EMAIL
+  SMS
+  PUSH_NOTIFICATION
+  IN_APP_MESSAGE
+  DIRECT_MAIL
+}
+
+enum FunnelStage {
+  AWARENESS
+  INTEREST
+  CONSIDERATION
+  INTENT
+  EVALUATION
+  PURCHASE
+  RETENTION
+  ADVOCACY
+}
+
+enum ConversionEventType {
+  FORM_SUBMISSION
+  EMAIL_OPEN
+  EMAIL_CLICK
+  PAGE_VISIT
+  DOWNLOAD
+  PHONE_CALL
+  MEETING_BOOKED
+  QUOTE_REQUEST
+  PROPOSAL_SENT
+  CONTRACT_SIGNED
+  PAYMENT_RECEIVED
+}
+
+enum AgreementLevel {
+  HIGH
+  MEDIUM
+  LOW
+  CONFLICT
+}
+
+enum AnnotationElementType {
+  BOUNDING_BOX
+  POLYGON
+  POINT
+  LINE
+  TEXT
+  CLASSIFICATION
+  MEASUREMENT
+  ROOM
+  MATERIAL
+}
+
+enum AnnotationPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum AnnotationProjectStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum AnnotationTaskStatus {
+  PENDING
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum AnnotationType {
+  FLOOR_PLAN
+  ROOM_DETECTION
+  MEASUREMENT
+  MATERIAL_CLASSIFICATION
+  DOCUMENT_STRUCTURE
+  TEXT_EXTRACTION
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+  CANCELLED
+}
+
+enum AuditEventType {
+  AUTH_LOGIN
+  AUTH_LOGOUT
+  AUTH_FAILED
+  AUTH_PASSWORD_CHANGE
+  AUTH_ACCOUNT_LOCKED
+  AUTH_MFA_ENABLED
+  AUTH_MFA_DISABLED
+  AUTH_SESSION_EXPIRED
+  AUTHZ_ACCESS_GRANTED
+  AUTHZ_ACCESS_DENIED
+  AUTHZ_ROLE_CHANGE
+  AUTHZ_PERMISSION_GRANT
+  AUTHZ_PERMISSION_REVOKE
+  DATA_READ
+  DATA_CREATE
+  DATA_UPDATE
+  DATA_DELETE
+  DATA_EXPORT
+  DATA_IMPORT
+  DATA_BULK_OPERATION
+  DOCUMENT_UPLOAD
+  DOCUMENT_DOWNLOAD
+  DOCUMENT_DELETE
+  DOCUMENT_VIEW
+  DOCUMENT_SHARE
+  FINANCIAL_READ
+  FINANCIAL_UPDATE
+  FINANCIAL_EXPORT
+  FINANCIAL_TRANSACTION
+  FINANCIAL_APPROVAL
+  ADMIN_USER_CREATE
+  ADMIN_USER_UPDATE
+  ADMIN_USER_DELETE
+  ADMIN_CONFIG_CHANGE
+  ADMIN_SYSTEM_ACCESS
+  SYSTEM_BACKUP
+  SYSTEM_RESTORE
+  SYSTEM_MAINTENANCE
+  SYSTEM_ERROR
+  SYSTEM_INTEGRATION
+  PRIVACY_DATA_REQUEST
+  PRIVACY_DATA_EXPORT
+  PRIVACY_DATA_DELETE
+  PRIVACY_CONSENT_GIVEN
+  PRIVACY_CONSENT_WITHDRAWN
+  PRIVACY_DATA_BREACH
+  COMPLIANCE_AUDIT
+  COMPLIANCE_REPORT
+  COMPLIANCE_VIOLATION
+  COMPLIANCE_REMEDIATION
+}
+
+enum AuditOutcome {
+  SUCCESS
+  FAILURE
+  PENDING
+  PARTIAL
+}
+
+enum ConsentType {
+  MARKETING
+  ANALYTICS
+  COOKIES
+  DATA_PROCESSING
+  THIRD_PARTY_SHARING
+  PROFILING
+  AUTOMATED_DECISION
+}
+
+enum DataSensitivity {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+  TOP_SECRET
+}
+
+enum ExportFormat {
+  COCO
+  YOLO
+  PASCAL_VOC
+  CSV
+  JSON
+}
+
+enum ExportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum GDPRRight {
+  ACCESS
+  RECTIFICATION
+  ERASURE
+  RESTRICTION
+  PORTABILITY
+  OBJECTION
+  AUTOMATED_DECISION
+}
+
+enum RetentionStrategy {
+  SOFT_DELETE
+  HARD_DELETE
+  ANONYMIZE
+}
+
+enum ThreatLevel {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// Customer Portal Models
+model Customer {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  firstName       String
+  lastName        String
+  phone           String?
+  company         String?
+  passwordHash    String?
+  isPortalEnabled Boolean   @default(true)
+  emailVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  projects          CustomerProject[]
+  portalSessions    CustomerPortalSession[]
+  activities        CustomerPortalActivity[]
+  notifications     CustomerNotification[]
+  notificationPrefs CustomerNotificationPreference?
+  documentAccess    CustomerDocumentAccess[]
+  feedback          CustomerFeedback[]
+  sentMessages      ProjectMessage[]
+
+  @@map("customers")
+}
+
+model CustomerProject {
+  id               String   @id @default(cuid())
+  customerId       String
+  projectId        String
+  isActive         Boolean  @default(true)
+  canViewProgress  Boolean  @default(true)
+  canViewDocuments Boolean  @default(true)
+  canViewInvoices  Boolean  @default(false)
+  canMessage       Boolean  @default(true)
+  canSchedule      Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  // Relations
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, projectId])
+  @@map("customer_projects")
+}
+
+model CustomerPortalSession {
+  id             String    @id @default(cuid())
+  customerId     String
+  sessionToken   String    @unique
+  ipAddress      String?
+  userAgent      String?
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  lastActivityAt DateTime  @default(now())
+  logoutAt       DateTime?
+
+  // Relations
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_portal_sessions")
+}
+
+model CustomerPortalActivity {
+  id           String   @id @default(cuid())
+  sessionId    String?
+  customerId   String
+  projectId    String?
+  activityType String
+  description  String?
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  // Relations
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  project  Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([activityType])
+  @@map("customer_portal_activities")
+}
+
+model CustomerNotification {
+  id         String    @id @default(cuid())
+  customerId String
+  projectId  String?
+  title      String
+  message    String
+  type       String    @default("GENERAL")
+  priority   String    @default("NORMAL")
+  isRead     Boolean   @default(false)
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  // Relations
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  project  Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([isRead])
+  @@map("customer_notifications")
+}
+
+model CustomerNotificationPreference {
+  id                   String   @id @default(cuid())
+  customerId           String   @unique
+  emailNotifications   Boolean  @default(true)
+  projectUpdates       Boolean  @default(true)
+  messageNotifications Boolean  @default(true)
+  weeklyDigest         Boolean  @default(false)
+  marketingEmails      Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  // Relations
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_notification_preferences")
+}
+
+model CustomerDocumentAccess {
+  id         String   @id @default(cuid())
+  customerId String
+  projectId  String
+  documentId String
+  accessType String   @default("VIEW")
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  // Relations
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([documentId])
+  @@map("customer_document_access")
+}
+
+model CustomerFeedback {
+  id            String    @id @default(cuid())
+  customerId    String
+  projectId     String?
+  feedbackType  String    @default("GENERAL")
+  title         String?
+  content       String
+  rating        Int?
+  status        String    @default("PENDING")
+  response      String?
+  respondedAt   DateTime?
+  respondedById String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  respondedBy User?    @relation(fields: [respondedById], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@index([feedbackType])
+  @@map("customer_feedback")
+}
+
+model CustomerPortalSettings {
+  id                       String   @id @default(cuid())
+  isEnabled                Boolean  @default(true)
+  requireEmailVerification Boolean  @default(true)
+  allowSelfRegistration    Boolean  @default(false)
+  maxSessionHours          Int      @default(24)
+  maintenanceMode          Boolean  @default(false)
+  maintenanceMessage       String?
+  supportEmail             String?  @default("support@olgulve.dk")
+  supportPhone             String?
+  companyName              String?  @default("OL Gulve")
+  logoUrl                  String?
+  primaryColor             String?  @default("#1976d2")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@map("customer_portal_settings")
+}
+
+model CustomerVerificationToken {
+  id        String    @id @default(cuid())
+  email     String
+  token     String
+  type      String // 'EMAIL_VERIFICATION' or 'PASSWORD_RESET'
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([email, type])
+  @@index([email])
+  @@index([token])
+  @@map("customer_verification_tokens")
+}
+
+model ProjectMessage {
+  id               String    @id @default(cuid())
+  projectId        String?
+  subject          String?
+  content          String
+  messageType      String    @default("GENERAL")
+  priority         String    @default("NORMAL")
+  senderType       String // 'CUSTOMER' or 'TEAM_MEMBER'
+  senderUserId     String?
+  senderCustomerId String?
+  senderName       String?
+  senderEmail      String?
+  parentMessageId  String?
+  threadId         String?
+  isRead           Boolean   @default(false)
+  readAt           DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  // Relations
+  project        Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  senderUser     User?            @relation(fields: [senderUserId], references: [id], onDelete: SetNull)
+  senderCustomer Customer?        @relation(fields: [senderCustomerId], references: [id], onDelete: SetNull)
+  parentMessage  ProjectMessage?  @relation("MessageThread", fields: [parentMessageId], references: [id], onDelete: SetNull)
+  replies        ProjectMessage[] @relation("MessageThread")
+
+  @@index([projectId])
+  @@index([senderUserId])
+  @@index([senderCustomerId])
+  @@index([threadId])
+  @@map("project_messages")
+}

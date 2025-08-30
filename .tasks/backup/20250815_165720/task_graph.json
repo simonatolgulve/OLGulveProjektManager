@@ -1,0 +1,2096 @@
+{
+  "tasks": [
+    {
+      "id": "T-DOCKER-001",
+      "title": "Setup Docker Compose infrastructure",
+      "prd_traceability": {
+        "feature_id": "Foundation",
+        "prd_lines": [
+          99,
+          100,
+          101
+        ],
+        "architecture_lines": [
+          28,
+          29,
+          30,
+          31,
+          32,
+          33
+        ],
+        "original_requirement": "On-premise Docker deployment"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "docker-compose.yml",
+          "PostgreSQL + PgBouncer",
+          "RabbitMQ",
+          "MinIO",
+          "Nginx reverse proxy"
+        ],
+        "must_not_implement": [
+          "Kubernetes",
+          "cloud services",
+          "external dependencies"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://docs.docker.com/compose/",
+            "version": "26.x",
+            "last_verified": "2025-08-15"
+          },
+          {
+            "url": "https://www.postgresql.org/docs/16/",
+            "version": "16.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "docker": "26.x",
+          "postgres": "16.x",
+          "pgbouncer": "1.22.x",
+          "rabbitmq": "3.13.x",
+          "minio": "latest",
+          "nginx": "latest"
+        },
+        "forbidden_patterns": [
+          "docker swarm",
+          "kubernetes",
+          "AWS",
+          "GCP",
+          "Azure"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Docker network configuration",
+          "volume mounts",
+          "environment variables"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles Docker infrastructure setup",
+        "refer_to_other_tasks": {
+          "nx": "T-NX-001",
+          "database": "T-DB-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M1",
+        "milestone_name": "Docker Infrastructure & Nx Setup",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 1
+      },
+      "status": "completed",
+      "started_at": "2025-08-15T16:14:04.463859",
+      "completed_at": "2025-08-15T16:17:50.233389"
+    },
+    {
+      "id": "T-NX-001",
+      "title": "Initialize Nx monorepo with Next.js and Node.js apps",
+      "prd_traceability": {
+        "feature_id": "Foundation",
+        "prd_lines": [
+          93,
+          94,
+          95
+        ],
+        "architecture_lines": [
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18
+        ],
+        "original_requirement": "Nx-First Approach with Next.js and Node.js"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "Nx workspace",
+          "Next.js app",
+          "Node.js API app",
+          "Python AI workspace",
+          "shared libs"
+        ],
+        "must_not_implement": [
+          "database connections",
+          "authentication",
+          "UI components"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://nx.dev/getting-started/intro",
+            "version": "19.x",
+            "last_verified": "2025-08-15"
+          },
+          {
+            "url": "https://nextjs.org/docs/app",
+            "version": "14.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "nx": "19.x",
+          "next": "14.x",
+          "react": "18.x",
+          "node": "20.x",
+          "typescript": "5.x"
+        },
+        "forbidden_patterns": [
+          "create-react-app",
+          "nx 20.x",
+          "pages router"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "nx commands",
+          "workspace structure",
+          "package.json scripts"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles Nx monorepo initialization",
+        "refer_to_other_tasks": {
+          "docker": "T-DOCKER-001",
+          "auth": "T-AUTH-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M1",
+        "milestone_name": "Docker Infrastructure & Nx Setup",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 2
+      },
+      "status": "completed",
+      "started_at": "2025-08-15T16:27:09.667446",
+      "completed_at": "2025-08-15T16:31:30.411368"
+    },
+    {
+      "id": "T-DB-001",
+      "title": "Setup PostgreSQL with Prisma ORM and migrations",
+      "prd_traceability": {
+        "feature_id": "Foundation",
+        "architecture_lines": [
+          101,
+          102,
+          103,
+          114,
+          115,
+          116,
+          117,
+          118
+        ],
+        "original_requirement": "PostgreSQL 16.x with PgBouncer and Prisma 5.x"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "Prisma schema",
+          "initial migrations",
+          "PgBouncer config",
+          "connection pooling"
+        ],
+        "must_not_implement": [
+          "seed data",
+          "complex queries",
+          "stored procedures"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://www.prisma.io/docs/orm/prisma-schema/overview",
+            "version": "5.x",
+            "last_verified": "2025-08-15"
+          },
+          {
+            "url": "https://www.pgbouncer.org/config.html",
+            "version": "1.22.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "prisma": "5.x",
+          "postgresql": "16.x",
+          "pgbouncer": "1.22.x"
+        },
+        "forbidden_patterns": [
+          "typeorm",
+          "sequelize",
+          "raw SQL in app code"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Prisma schema syntax",
+          "migration commands",
+          "connection string format"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles database setup with Prisma",
+        "refer_to_other_tasks": {
+          "docker": "T-DOCKER-001",
+          "auth": "T-AUTH-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M1",
+        "milestone_name": "Docker Infrastructure & Nx Setup",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 3
+      },
+      "status": "completed",
+      "completed_at": "2025-08-15T16:33:20.897442"
+    },
+    {
+      "id": "T-VAL-M1",
+      "title": "Validate Milestone 1: Docker Infrastructure & Nx Setup",
+      "type": "validation",
+      "milestone_id": "M1",
+      "validation_steps": [
+        "Run docker-compose up",
+        "Verify all containers start",
+        "Test database connection via Prisma",
+        "Verify Nx workspace builds",
+        "Check Next.js app loads",
+        "Test Node.js API health endpoint",
+        "Generate status report",
+        "PAUSE for human review"
+      ],
+      "success_criteria": {
+        "containers_running": [
+          "postgres",
+          "pgbouncer",
+          "rabbitmq",
+          "minio",
+          "nginx"
+        ],
+        "nx_builds": true,
+        "no_console_errors": true,
+        "database_connected": true
+      },
+      "rollback_point": true,
+      "status": "completed",
+      "started_at": "2025-08-15T16:34:29.498560",
+      "completed_at": "2025-08-15T16:39:15.666507"
+    },
+    {
+      "id": "T-AUTH-001",
+      "title": "Implement NextAuth.js 5.x with PostgreSQL",
+      "prd_traceability": {
+        "feature_id": "F1",
+        "prd_lines": [
+          149
+        ],
+        "architecture_lines": [
+          104
+        ],
+        "frontend_lines": [
+          72,
+          73
+        ],
+        "original_requirement": "User authentication system"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "NextAuth.js setup",
+          "PostgreSQL adapter",
+          "JWT sessions",
+          "login/logout",
+          "protected routes"
+        ],
+        "must_not_implement": [
+          "OAuth providers",
+          "2FA",
+          "user profiles"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://authjs.dev/getting-started/adapters/pg",
+            "version": "5.x",
+            "last_verified": "2025-08-15"
+          },
+          {
+            "url": "https://authjs.dev/getting-started/migrating-to-v5",
+            "version": "5.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "next-auth": "5.x",
+          "@auth/pg-adapter": "latest"
+        },
+        "forbidden_patterns": [
+          "next-auth v4",
+          "OAuth 1.0",
+          "custom JWT implementation"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "AUTH_SECRET setup",
+          "adapter configuration",
+          "session strategy"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles authentication setup",
+        "refer_to_other_tasks": {
+          "database": "T-DB-001",
+          "api": "T-API-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M2",
+        "milestone_name": "Authentication & Core API",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 1
+      },
+      "status": "completed",
+      "started_at": "2025-08-15T16:46:29.502148",
+      "completed_at": "2025-08-15T16:54:41.404062"
+    },
+    {
+      "id": "T-API-001",
+      "title": "Create Node.js BFF and Core Business API structure",
+      "prd_traceability": {
+        "feature_id": "Foundation",
+        "architecture_lines": [
+          49,
+          50,
+          99,
+          144
+        ],
+        "original_requirement": "Two-part Node.js backend with BFF pattern"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "Express setup",
+          "BFF layer",
+          "Core API layer",
+          "health endpoints",
+          "error handling"
+        ],
+        "must_not_implement": [
+          "business logic",
+          "complex endpoints",
+          "WebSocket"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://expressjs.com/en/4x/api.html",
+            "version": "4.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "express": "4.x",
+          "node": "20.x",
+          "typescript": "5.x"
+        },
+        "forbidden_patterns": [
+          "Fastify",
+          "Koa",
+          "Hapi"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Express middleware",
+          "TypeScript config",
+          "error handling patterns"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles API structure setup",
+        "refer_to_other_tasks": {
+          "auth": "T-AUTH-001",
+          "leads": "T-LEAD-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M2",
+        "milestone_name": "Authentication & Core API",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 2
+      }
+    },
+    {
+      "id": "T-BOOTSTRAP-001",
+      "title": "Setup Bootstrap 5 with Next.js and Zustand state",
+      "prd_traceability": {
+        "feature_id": "Foundation",
+        "prd_lines": [
+          114
+        ],
+        "architecture_lines": [
+          97,
+          98
+        ],
+        "frontend_lines": [
+          122,
+          123
+        ],
+        "original_requirement": "Bootstrap 5 UI with Zustand state management"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "Bootstrap 5 setup",
+          "react-bootstrap",
+          "Zustand store",
+          "theme customization"
+        ],
+        "must_not_implement": [
+          "complex components",
+          "animations",
+          "custom CSS framework"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://getbootstrap.com/docs/5.3/",
+            "version": "5.3.x",
+            "last_verified": "2025-08-15"
+          },
+          {
+            "url": "https://github.com/pmndrs/zustand",
+            "version": "4.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "bootstrap": "5.3.x",
+          "react-bootstrap": "2.x",
+          "zustand": "4.x"
+        },
+        "forbidden_patterns": [
+          "Material-UI",
+          "Tailwind",
+          "Redux"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Bootstrap imports",
+          "Zustand setup",
+          "SSR compatibility"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles UI framework setup",
+        "refer_to_other_tasks": {
+          "nx": "T-NX-001",
+          "leads-ui": "T-LEAD-UI-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M2",
+        "milestone_name": "Authentication & Core API",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 3
+      }
+    },
+    {
+      "id": "T-VAL-M2",
+      "title": "Validate Milestone 2: Authentication & Core API",
+      "type": "validation",
+      "milestone_id": "M2",
+      "validation_steps": [
+        "Test login flow",
+        "Verify JWT sessions",
+        "Check protected routes",
+        "Test API health endpoints",
+        "Verify Bootstrap rendering",
+        "Test Zustand state management",
+        "Execute integration tests",
+        "Generate status report",
+        "PAUSE for human review"
+      ],
+      "success_criteria": {
+        "auth_working": true,
+        "api_responding": true,
+        "ui_styled": true,
+        "no_console_errors": true
+      },
+      "rollback_point": true
+    },
+    {
+      "id": "T-LEAD-001",
+      "title": "Implement Sales Lead CRUD API endpoints",
+      "prd_traceability": {
+        "feature_id": "F1",
+        "prd_lines": [
+          31,
+          143,
+          151,
+          160
+        ],
+        "architecture_lines": [
+          121,
+          122,
+          131
+        ],
+        "original_requirement": "Sales lead management system"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "POST /api/leads",
+          "GET /api/leads",
+          "PUT /api/leads/:id",
+          "Prisma models",
+          "validation"
+        ],
+        "must_not_implement": [
+          "DELETE endpoint",
+          "bulk operations",
+          "complex filtering"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://www.prisma.io/docs/orm/prisma-client/queries",
+            "version": "5.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "prisma": "5.x",
+          "express": "4.x"
+        },
+        "forbidden_patterns": [
+          "raw SQL",
+          "manual ORM"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Prisma queries",
+          "validation middleware",
+          "error handling"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles lead API endpoints",
+        "refer_to_other_tasks": {
+          "database": "T-DB-001",
+          "ui": "T-LEAD-UI-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M3",
+        "milestone_name": "Sales Lead Management",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 1
+      }
+    },
+    {
+      "id": "T-LEAD-UI-001",
+      "title": "Build Sales Lead dashboard with Next.js",
+      "prd_traceability": {
+        "feature_id": "F1",
+        "prd_lines": [
+          71,
+          150,
+          154
+        ],
+        "frontend_lines": [
+          45,
+          46,
+          63,
+          64,
+          65
+        ],
+        "original_requirement": "Sales Lead Dashboard unified list view"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "leads list view",
+          "API integration",
+          "Bootstrap table",
+          "responsive design",
+          "loading states"
+        ],
+        "must_not_implement": [
+          "Kanban view",
+          "advanced filtering",
+          "charts"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://nextjs.org/docs/app/building-your-application/data-fetching",
+            "version": "14.x",
+            "last_verified": "2025-08-15"
+          },
+          {
+            "url": "https://react-bootstrap.github.io/components/table/",
+            "version": "2.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "next": "14.x",
+          "react-bootstrap": "2.x"
+        },
+        "forbidden_patterns": [
+          "pages router",
+          "getServerSideProps",
+          "Material-UI"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Server Components",
+          "data fetching",
+          "Bootstrap components"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles leads dashboard UI",
+        "refer_to_other_tasks": {
+          "api": "T-LEAD-001",
+          "form": "T-LEAD-FORM-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M3",
+        "milestone_name": "Sales Lead Management",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 2
+      }
+    },
+    {
+      "id": "T-LEAD-FORM-001",
+      "title": "Create lead form with validation",
+      "prd_traceability": {
+        "feature_id": "F1",
+        "prd_lines": [
+          151,
+          152,
+          153,
+          161,
+          162
+        ],
+        "frontend_lines": [
+          84,
+          85
+        ],
+        "original_requirement": "New Lead form and edit functionality"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "new lead form",
+          "edit lead form",
+          "client validation",
+          "server validation",
+          "error handling"
+        ],
+        "must_not_implement": [
+          "file uploads",
+          "multi-step forms",
+          "complex validations"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://react-bootstrap.github.io/forms/overview/",
+            "version": "2.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "react-bootstrap": "2.x"
+        },
+        "forbidden_patterns": [
+          "Formik",
+          "React Hook Form",
+          "uncontrolled components"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "form handling",
+          "validation patterns",
+          "error display"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles lead forms",
+        "refer_to_other_tasks": {
+          "api": "T-LEAD-001",
+          "dashboard": "T-LEAD-UI-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M3",
+        "milestone_name": "Sales Lead Management",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 3
+      }
+    },
+    {
+      "id": "T-WORKSPACE-001",
+      "title": "Create Project Workspace UI structure",
+      "prd_traceability": {
+        "feature_id": "F1",
+        "prd_lines": [
+          72
+        ],
+        "frontend_lines": [
+          55,
+          56,
+          66,
+          67,
+          106,
+          107,
+          108
+        ],
+        "original_requirement": "Project Workspace with contextual tools"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "workspace layout",
+          "navigation",
+          "contextual sections",
+          "responsive panels"
+        ],
+        "must_not_implement": [
+          "complex features",
+          "floor plan editor",
+          "real functionality"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://react-bootstrap.github.io/layout/grid/",
+            "version": "2.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "react-bootstrap": "2.x"
+        },
+        "forbidden_patterns": [
+          "CSS Grid from scratch",
+          "custom layout system"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Bootstrap grid",
+          "responsive breakpoints",
+          "panel collapse"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles workspace UI structure",
+        "refer_to_other_tasks": {
+          "leads": "T-LEAD-UI-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M3",
+        "milestone_name": "Sales Lead Management",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 4
+      }
+    },
+    {
+      "id": "T-VAL-M3",
+      "title": "Validate Milestone 3: Sales Lead Management",
+      "type": "validation",
+      "milestone_id": "M3",
+      "validation_steps": [
+        "Create new lead",
+        "View leads list",
+        "Edit existing lead",
+        "Test form validation",
+        "Check responsive design",
+        "Verify workspace navigation",
+        "Execute integration tests",
+        "Generate status report",
+        "PAUSE for human review"
+      ],
+      "success_criteria": {
+        "crud_operations": true,
+        "ui_responsive": true,
+        "validation_working": true,
+        "no_console_errors": true
+      },
+      "rollback_point": true
+    },
+    {
+      "id": "T-MINIO-001",
+      "title": "Setup MinIO for file storage",
+      "prd_traceability": {
+        "feature_id": "F2",
+        "prd_lines": [
+          32,
+          184
+        ],
+        "architecture_lines": [
+          62,
+          106
+        ],
+        "original_requirement": "S3-compatible object storage for files"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "MinIO Docker setup",
+          "bucket creation",
+          "access policies",
+          "S3 client config"
+        ],
+        "must_not_implement": [
+          "file processing",
+          "image conversion",
+          "complex policies"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://min.io/docs/minio/container/index.html",
+            "version": "latest",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "minio": "latest",
+          "@aws-sdk/client-s3": "3.x"
+        },
+        "forbidden_patterns": [
+          "local file storage",
+          "database blob storage"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "MinIO configuration",
+          "S3 SDK usage",
+          "bucket policies"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles MinIO setup",
+        "refer_to_other_tasks": {
+          "upload": "T-UPLOAD-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M4",
+        "milestone_name": "File Upload & Processing",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 1
+      }
+    },
+    {
+      "id": "T-UPLOAD-001",
+      "title": "Implement PDF upload API with MinIO",
+      "prd_traceability": {
+        "feature_id": "F2",
+        "prd_lines": [
+          32,
+          184
+        ],
+        "frontend_lines": [
+          85,
+          86
+        ],
+        "original_requirement": "Upload PDF floor plans"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "file upload endpoint",
+          "PDF validation",
+          "MinIO storage",
+          "metadata tracking"
+        ],
+        "must_not_implement": [
+          "image conversion",
+          "processing",
+          "viewer"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/client/s3/",
+            "version": "3.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "@aws-sdk/client-s3": "3.x",
+          "multer": "1.x"
+        },
+        "forbidden_patterns": [
+          "local file storage",
+          "synchronous processing"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "S3 upload methods",
+          "multipart handling",
+          "error handling"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles PDF upload",
+        "refer_to_other_tasks": {
+          "minio": "T-MINIO-001",
+          "queue": "T-QUEUE-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M4",
+        "milestone_name": "File Upload & Processing",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 2
+      }
+    },
+    {
+      "id": "T-VIEWER-001",
+      "title": "Build PDF viewer component",
+      "prd_traceability": {
+        "feature_id": "F2",
+        "prd_lines": [
+          73,
+          185,
+          186
+        ],
+        "frontend_lines": [
+          108,
+          109,
+          110,
+          111
+        ],
+        "original_requirement": "Pannable and zoomable web viewer"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "PDF display",
+          "pan controls",
+          "zoom controls",
+          "responsive layout"
+        ],
+        "must_not_implement": [
+          "annotations",
+          "editing",
+          "overlays"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://github.com/wojtekmaj/react-pdf",
+            "version": "7.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "react-pdf": "7.x",
+          "pdfjs-dist": "3.x"
+        },
+        "forbidden_patterns": [
+          "canvas from scratch",
+          "iframe embedding"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "PDF.js integration",
+          "zoom controls",
+          "event handlers"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles PDF viewing",
+        "refer_to_other_tasks": {
+          "upload": "T-UPLOAD-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M4",
+        "milestone_name": "File Upload & Processing",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 3
+      }
+    },
+    {
+      "id": "T-VAL-M4",
+      "title": "Validate Milestone 4: File Upload & Processing",
+      "type": "validation",
+      "milestone_id": "M4",
+      "validation_steps": [
+        "Upload PDF file",
+        "Verify MinIO storage",
+        "Test PDF viewer",
+        "Check pan/zoom controls",
+        "Test responsive behavior",
+        "Execute integration tests",
+        "Generate status report",
+        "PAUSE for human review"
+      ],
+      "success_criteria": {
+        "upload_working": true,
+        "storage_verified": true,
+        "viewer_functional": true,
+        "no_console_errors": true
+      },
+      "rollback_point": true
+    },
+    {
+      "id": "T-QUEUE-001",
+      "title": "Setup RabbitMQ for AI pipeline",
+      "prd_traceability": {
+        "feature_id": "F3",
+        "architecture_lines": [
+          56,
+          105,
+          156,
+          157,
+          158
+        ],
+        "original_requirement": "Message Queue for AI pipeline"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "RabbitMQ Docker config",
+          "queue creation",
+          "connection setup",
+          "basic pub/sub"
+        ],
+        "must_not_implement": [
+          "complex routing",
+          "dead letter queues",
+          "clustering"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://www.rabbitmq.com/blog/2024/03/11/rabbitmq-3.13.0-announcement",
+            "version": "3.13.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "rabbitmq": "3.13.x",
+          "amqplib": "0.10.x"
+        },
+        "forbidden_patterns": [
+          "classic queues",
+          "mirroring",
+          "deprecated features"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Quorum queues",
+          "connection management",
+          "error handling"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles RabbitMQ setup",
+        "refer_to_other_tasks": {
+          "python": "T-PYTHON-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M5",
+        "milestone_name": "AI Pipeline Foundation",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 1
+      }
+    },
+    {
+      "id": "T-PYTHON-001",
+      "title": "Setup Python AI microservice structure",
+      "prd_traceability": {
+        "feature_id": "F3",
+        "prd_lines": [
+          33,
+          48,
+          113
+        ],
+        "architecture_lines": [
+          16,
+          100,
+          145
+        ],
+        "original_requirement": "Python-based AI services"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "Python workspace",
+          "microservice structure",
+          "RabbitMQ consumer",
+          "Docker config"
+        ],
+        "must_not_implement": [
+          "AI models",
+          "actual processing",
+          "training"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://pika.readthedocs.io/",
+            "version": "1.3.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "python": "3.11.x",
+          "pika": "1.3.x"
+        },
+        "forbidden_patterns": [
+          "cloud AI APIs",
+          "external services"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Python setup",
+          "RabbitMQ integration",
+          "Docker config"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles Python service structure",
+        "refer_to_other_tasks": {
+          "queue": "T-QUEUE-001",
+          "yolo": "T-YOLO-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M5",
+        "milestone_name": "AI Pipeline Foundation",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 2
+      }
+    },
+    {
+      "id": "T-YOLO-001",
+      "title": "Integrate YOLOv8 for room detection",
+      "prd_traceability": {
+        "feature_id": "F3",
+        "prd_lines": [
+          33,
+          190,
+          191
+        ],
+        "architecture_lines": [
+          100
+        ],
+        "original_requirement": "Room segmentation with YOLOv8"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "YOLOv8 setup",
+          "model loading",
+          "inference pipeline",
+          "result formatting"
+        ],
+        "must_not_implement": [
+          "model training",
+          "custom models",
+          "real-time processing"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://docs.ultralytics.com/models/yolov8/",
+            "version": "8.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "ultralytics": "8.x",
+          "opencv-python": "4.x"
+        },
+        "forbidden_patterns": [
+          "cloud APIs",
+          "older YOLO versions"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "YOLO methods",
+          "model paths",
+          "inference options"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles YOLOv8 integration",
+        "refer_to_other_tasks": {
+          "python": "T-PYTHON-001",
+          "display": "T-OVERLAY-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M5",
+        "milestone_name": "AI Pipeline Foundation",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 3
+      }
+    },
+    {
+      "id": "T-WEBSOCKET-001",
+      "title": "Setup WebSocket for real-time updates",
+      "prd_traceability": {
+        "feature_id": "F3",
+        "architecture_lines": [
+          51,
+          147,
+          184
+        ],
+        "frontend_lines": [
+          75
+        ],
+        "original_requirement": "Real-time notification service"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "WebSocket server",
+          "client connection",
+          "event broadcasting",
+          "reconnection logic"
+        ],
+        "must_not_implement": [
+          "complex messaging",
+          "authentication",
+          "rooms/channels"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://socket.io/docs/v4/",
+            "version": "4.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "socket.io": "4.x",
+          "socket.io-client": "4.x"
+        },
+        "forbidden_patterns": [
+          "raw WebSocket",
+          "polling only"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Socket.IO setup",
+          "event names",
+          "connection handling"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles WebSocket setup",
+        "refer_to_other_tasks": {
+          "api": "T-API-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M5",
+        "milestone_name": "AI Pipeline Foundation",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 4
+      }
+    },
+    {
+      "id": "T-VAL-M5",
+      "title": "Validate Milestone 5: AI Pipeline Foundation",
+      "type": "validation",
+      "milestone_id": "M5",
+      "validation_steps": [
+        "Test RabbitMQ message flow",
+        "Verify Python service starts",
+        "Test YOLOv8 inference",
+        "Check WebSocket connection",
+        "Test real-time updates",
+        "Execute integration tests",
+        "Generate status report",
+        "PAUSE for human review"
+      ],
+      "success_criteria": {
+        "queue_working": true,
+        "ai_service_running": true,
+        "inference_successful": true,
+        "websocket_connected": true
+      },
+      "rollback_point": true
+    },
+    {
+      "id": "T-OVERLAY-001",
+      "title": "Display AI results as overlays",
+      "prd_traceability": {
+        "feature_id": "F5",
+        "prd_lines": [
+          192,
+          193,
+          194,
+          195,
+          196
+        ],
+        "frontend_lines": [
+          110,
+          111
+        ],
+        "original_requirement": "Display room polygons as clickable overlays"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "SVG overlays",
+          "room polygons",
+          "click handlers",
+          "m\u00b2 display"
+        ],
+        "must_not_implement": [
+          "editing",
+          "moving",
+          "complex interactions"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://konvajs.org/docs/",
+            "version": "9.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "konva": "9.x",
+          "react-konva": "18.x"
+        },
+        "forbidden_patterns": [
+          "raw canvas",
+          "D3.js",
+          "manual SVG"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Konva shapes",
+          "event handling",
+          "coordinate mapping"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles overlay display",
+        "refer_to_other_tasks": {
+          "editor": "T-EDITOR-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M6",
+        "milestone_name": "Interactive Editor & Quoting",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 1
+      }
+    },
+    {
+      "id": "T-EDITOR-001",
+      "title": "Implement interactive editing capabilities",
+      "prd_traceability": {
+        "feature_id": "F5",
+        "prd_lines": [
+          35,
+          232,
+          233,
+          234,
+          235,
+          237
+        ],
+        "frontend_lines": [
+          33,
+          108,
+          109
+        ],
+        "original_requirement": "Edit AI output on floor plans"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "polygon editing",
+          "resize handles",
+          "delete function",
+          "add room",
+          "save changes"
+        ],
+        "must_not_implement": [
+          "undo/redo",
+          "copy/paste",
+          "complex tools"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://konvajs.org/docs/select_and_transform/Basic_demo.html",
+            "version": "9.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "konva": "9.x",
+          "react-konva": "18.x"
+        },
+        "forbidden_patterns": [
+          "manual transformations",
+          "custom math"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Transformer API",
+          "shape updates",
+          "state management"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles editing features",
+        "refer_to_other_tasks": {
+          "overlay": "T-OVERLAY-001",
+          "estimation": "T-ESTIMATION-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M6",
+        "milestone_name": "Interactive Editor & Quoting",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 2
+      }
+    },
+    {
+      "id": "T-ESTIMATION-001",
+      "title": "Build estimation interface",
+      "prd_traceability": {
+        "feature_id": "F6",
+        "prd_lines": [
+          36,
+          74,
+          242,
+          243,
+          244,
+          245,
+          246,
+          247,
+          248
+        ],
+        "frontend_lines": [
+          96,
+          97
+        ],
+        "original_requirement": "Estimation interface with pricebook"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "room list",
+          "m\u00b2 display",
+          "price selection",
+          "subtotals",
+          "grand total"
+        ],
+        "must_not_implement": [
+          "manual items",
+          "discounts",
+          "complex pricing"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://react-bootstrap.github.io/forms/select/",
+            "version": "2.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "react-bootstrap": "2.x"
+        },
+        "forbidden_patterns": [
+          "complex calculations",
+          "external calculators"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "form controls",
+          "calculation logic",
+          "state updates"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles estimation UI",
+        "refer_to_other_tasks": {
+          "pricebook": "T-PRICEBOOK-001",
+          "pdf": "T-PDF-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M6",
+        "milestone_name": "Interactive Editor & Quoting",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 3
+      }
+    },
+    {
+      "id": "T-PRICEBOOK-001",
+      "title": "Implement pricebook data model",
+      "prd_traceability": {
+        "feature_id": "F6",
+        "prd_lines": [
+          36,
+          52
+        ],
+        "architecture_lines": [
+          127,
+          136,
+          137
+        ],
+        "original_requirement": "Pricebook that copies to each project"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "pricebook schema",
+          "CRUD API",
+          "project copy logic",
+          "basic items"
+        ],
+        "must_not_implement": [
+          "global management UI",
+          "versioning",
+          "import/export"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://www.prisma.io/docs/orm/prisma-client/queries/relation-queries",
+            "version": "5.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "prisma": "5.x"
+        },
+        "forbidden_patterns": [
+          "complex pricing rules",
+          "external systems"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "Prisma relations",
+          "copy operations",
+          "data structure"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles pricebook data model",
+        "refer_to_other_tasks": {
+          "estimation": "T-ESTIMATION-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M6",
+        "milestone_name": "Interactive Editor & Quoting",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 4
+      }
+    },
+    {
+      "id": "T-PDF-001",
+      "title": "Generate Tilbud PDF documents",
+      "prd_traceability": {
+        "feature_id": "F7",
+        "prd_lines": [
+          37,
+          261,
+          262,
+          265,
+          266,
+          267,
+          268
+        ],
+        "frontend_lines": [
+          98
+        ],
+        "original_requirement": "Professional Tilbud PDF generation"
+      },
+      "scope_boundaries": {
+        "must_implement": [
+          "PDF generation",
+          "Danish template",
+          "room breakdown",
+          "totals",
+          "watermarks"
+        ],
+        "must_not_implement": [
+          "email sending",
+          "digital signatures",
+          "complex layouts"
+        ],
+        "out_of_scope_check": "BLOCK if not in must_implement"
+      },
+      "documentation_context": {
+        "primary_docs": [
+          {
+            "url": "https://pdfmake.github.io/docs/",
+            "version": "0.2.x",
+            "last_verified": "2025-08-15"
+          }
+        ],
+        "version_locks": {
+          "pdfmake": "0.2.x"
+        },
+        "forbidden_patterns": [
+          "puppeteer",
+          "external APIs",
+          "server-side only"
+        ]
+      },
+      "hallucination_guards": {
+        "verify_before_use": [
+          "PDF document definition",
+          "styling",
+          "font handling"
+        ],
+        "forbidden_assumptions": [
+          "no defaults assumed",
+          "no guessed configs",
+          "no blog copy-paste"
+        ]
+      },
+      "context_drift_prevention": {
+        "task_boundaries": "This task ONLY handles PDF generation",
+        "refer_to_other_tasks": {
+          "estimation": "T-ESTIMATION-001"
+        },
+        "max_file_changes": 3,
+        "if_exceeds": "STOP and verify scope"
+      },
+      "milestone_metadata": {
+        "milestone_id": "M6",
+        "milestone_name": "Interactive Editor & Quoting",
+        "is_milestone_critical": true,
+        "can_defer": false,
+        "milestone_position": 5
+      }
+    },
+    {
+      "id": "T-VAL-M6",
+      "title": "Validate Milestone 6: Interactive Editor & Quoting",
+      "type": "validation",
+      "milestone_id": "M6",
+      "validation_steps": [
+        "Edit room boundaries",
+        "Verify real-time m\u00b2 updates",
+        "Test pricebook application",
+        "Calculate estimates",
+        "Generate PDF quote",
+        "Verify PDF content",
+        "Execute E2E tests",
+        "Generate status report",
+        "PAUSE for human review"
+      ],
+      "success_criteria": {
+        "editing_working": true,
+        "calculations_accurate": true,
+        "pdf_generated": true,
+        "accuracy": ">98% m\u00b2 calculations",
+        "performance": "<200ms UI updates"
+      },
+      "rollback_point": true
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "name": "Docker Infrastructure & Nx Setup",
+      "description": "Complete development environment with all services",
+      "tasks": [
+        "T-DOCKER-001",
+        "T-NX-001",
+        "T-DB-001",
+        "T-VAL-M1"
+      ],
+      "launch_ready": true,
+      "validation_criteria": {
+        "technical": [
+          "Docker Compose running",
+          "Nx workspace builds",
+          "Database connected"
+        ],
+        "business": [
+          "Development environment ready"
+        ]
+      },
+      "human_review_required": true,
+      "rollback_point": true
+    },
+    {
+      "id": "M2",
+      "name": "Authentication & Core API",
+      "description": "Secure foundation with auth and API structure",
+      "tasks": [
+        "T-AUTH-001",
+        "T-API-001",
+        "T-BOOTSTRAP-001",
+        "T-VAL-M2"
+      ],
+      "launch_ready": true,
+      "validation_criteria": {
+        "technical": [
+          "NextAuth working",
+          "API responding",
+          "Bootstrap styled"
+        ],
+        "business": [
+          "Users can log in"
+        ]
+      },
+      "human_review_required": true,
+      "rollback_point": true
+    },
+    {
+      "id": "M3",
+      "name": "Sales Lead Management",
+      "description": "Complete lead CRUD with UI",
+      "tasks": [
+        "T-LEAD-001",
+        "T-LEAD-UI-001",
+        "T-LEAD-FORM-001",
+        "T-WORKSPACE-001",
+        "T-VAL-M3"
+      ],
+      "launch_ready": true,
+      "validation_criteria": {
+        "technical": [
+          "CRUD working",
+          "Forms validated",
+          "UI responsive"
+        ],
+        "business": [
+          "Replaces Microsoft Lists"
+        ]
+      },
+      "human_review_required": true,
+      "rollback_point": true
+    },
+    {
+      "id": "M4",
+      "name": "File Upload & Processing",
+      "description": "PDF handling with MinIO storage",
+      "tasks": [
+        "T-MINIO-001",
+        "T-UPLOAD-001",
+        "T-VIEWER-001",
+        "T-VAL-M4"
+      ],
+      "launch_ready": true,
+      "validation_criteria": {
+        "technical": [
+          "MinIO working",
+          "PDFs upload",
+          "Viewer functional"
+        ],
+        "business": [
+          "Floor plans viewable"
+        ]
+      },
+      "human_review_required": true,
+      "rollback_point": true
+    },
+    {
+      "id": "M5",
+      "name": "AI Pipeline Foundation",
+      "description": "Python AI services with YOLOv8",
+      "tasks": [
+        "T-QUEUE-001",
+        "T-PYTHON-001",
+        "T-YOLO-001",
+        "T-WEBSOCKET-001",
+        "T-VAL-M5"
+      ],
+      "launch_ready": true,
+      "validation_criteria": {
+        "technical": [
+          "RabbitMQ working",
+          "YOLOv8 running",
+          "WebSocket connected"
+        ],
+        "business": [
+          "AI processing functional"
+        ]
+      },
+      "human_review_required": true,
+      "rollback_point": true
+    },
+    {
+      "id": "M6",
+      "name": "Interactive Editor & Quoting",
+      "description": "Complete MVP with editing and quotes",
+      "tasks": [
+        "T-OVERLAY-001",
+        "T-EDITOR-001",
+        "T-ESTIMATION-001",
+        "T-PRICEBOOK-001",
+        "T-PDF-001",
+        "T-VAL-M6"
+      ],
+      "launch_ready": true,
+      "validation_criteria": {
+        "technical": [
+          "Editor working",
+          "Calculations accurate",
+          "PDFs generate"
+        ],
+        "business": [
+          "Complete quotes generated",
+          ">98% accuracy"
+        ]
+      },
+      "human_review_required": true,
+      "rollback_point": true
+    }
+  ],
+  "milestone_strategy": {
+    "max_tasks_per_milestone": 6,
+    "min_tasks_per_milestone": 4,
+    "validation_frequency": "every_milestone",
+    "human_review_points": [
+      "M1",
+      "M2",
+      "M3",
+      "M4",
+      "M5",
+      "M6"
+    ],
+    "rollback_strategy": "checkpoint_based"
+  },
+  "scope_enforcement": {
+    "max_tasks_per_feature": 5,
+    "total_tasks": 30,
+    "complexity_score": 0.78,
+    "anti_creep_rules": [
+      "must_trace_to_prd",
+      "max_3_files_per_task",
+      "no_beta_dependencies"
+    ]
+  }
+}

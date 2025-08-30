@@ -1,0 +1,187 @@
+
+services:
+  # HAProxy Load Balancer
+  haproxy:
+    image: haproxy:2.9-alpine
+    container_name: olgulve-haproxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8404:8404"  # Stats interface
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./ssl/certs:/etc/ssl/certs:ro
+      - haproxy_logs:/var/log/haproxy
+    networks:
+      - frontend
+      - backend
+      - olgulve-network
+    depends_on:
+      - api-1
+      - web-1
+    environment:
+      - HAPROXY_STATS_PASSWORD=${HAPROXY_STATS_PASSWORD:-changeme}
+    healthcheck:
+      test: ["CMD", "haproxy", "-c", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Primary API instance
+  api-1:
+    build: ./apps/api
+    container_name: olgulve-api-1
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_URL=${REDIS_URL}
+      - PORT=3333
+      - INSTANCE_ID=api-1
+    volumes:
+      - ./apps/api/uploads:/app/uploads
+    networks:
+      - backend
+      - olgulve-network
+    # Note: postgres and redis dependencies are handled by startup script
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3333/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # Secondary API instance (initially disabled, auto-scaling will enable)
+  api-2:
+    build: ./apps/api
+    container_name: olgulve-api-2
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_URL=${REDIS_URL}
+      - PORT=3333
+      - INSTANCE_ID=api-2
+    volumes:
+      - ./apps/api/uploads:/app/uploads
+    networks:
+      - backend
+      - olgulve-network
+    # Note: postgres and redis dependencies are handled by startup script
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3333/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    profiles:
+      - scale-up  # Only start when scaling up
+
+  # Primary Web instance
+  web-1:
+    build: ./apps/web
+    container_name: olgulve-web-1
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - NEXTAUTH_URL=${NEXTAUTH_URL}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - API_URL=http://haproxy/api
+      - INSTANCE_ID=web-1
+    networks:
+      - frontend
+      - backend
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # Secondary Web instance (initially disabled, auto-scaling will enable)
+  web-2:
+    build: ./apps/web
+    container_name: olgulve-web-2
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - NEXTAUTH_URL=${NEXTAUTH_URL}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - API_URL=http://haproxy/api
+      - INSTANCE_ID=web-2
+    networks:
+      - frontend
+      - backend
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    profiles:
+      - scale-up  # Only start when scaling up
+
+  # Auto-scaling controller
+  autoscaler:
+    build: ./infrastructure/autoscaler
+    container_name: olgulve-autoscaler
+    restart: unless-stopped
+    environment:
+      - DOCKER_HOST=unix:///var/run/docker.sock
+      - COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-olgulve}
+      - SCALE_UP_THRESHOLD_CPU=80
+      - SCALE_UP_THRESHOLD_MEMORY=85
+      - SCALE_DOWN_THRESHOLD_CPU=30
+      - SCALE_DOWN_THRESHOLD_MEMORY=40
+      - MIN_INSTANCES=1
+      - MAX_INSTANCES=5
+      - SCALE_CHECK_INTERVAL=30
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./docker-compose.loadbalancer.yml:/app/docker-compose.yml:ro
+    networks:
+      - olgulve-network
+    # Note: prometheus dependency handled by startup script
+
+volumes:
+  haproxy_logs:
+    name: olgulve-haproxy-logs
+
+networks:
+  frontend:
+    driver: bridge
+  backend:
+    driver: bridge  
+  olgulve-network:
+    driver: bridge

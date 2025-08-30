@@ -1,0 +1,260 @@
+# See http://help.github.com/ignore-files/ for more about ignoring files.
+
+# compiled output
+dist
+tmp
+/out-tsc
+
+# dependencies
+node_modules
+
+# IDEs and editors
+/.idea
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# IDE - VSCode
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# misc
+/.sass-cache
+/connect.lock
+/coverage
+/libpeerconnection.log
+npm-debug.log
+yarn-error.log
+testem.log
+/typings
+
+# System Files
+.DS_Store
+Thumbs.db
+
+# Environment files (NEVER commit these!)
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.template
+*.env
+apps/**/.env
+apps/**/.env.*
+!apps/**/.env.example
+.env.secure
+.secure-credentials/
+secure-env.tmp
+*.backup.*
+.env.backup*
+
+# Sensitive files
+*.pem
+*.key
+*.cert
+*.crt
+*.p12
+*.pfx
+
+.nx/cache
+.nx/workspace-data
+.cursor/rules/nx-rules.mdc
+.github/instructions/nx.instructions.md
+
+# Machine Learning Models and Large Files
+*.pth
+*.pt
+*.pkl
+*.h5
+*.hdf5
+*.pb
+*.onnx
+*.tflite
+*.mlmodel
+*.caffemodel
+*.bin
+*.weights
+*.model
+*.checkpoint
+*.ckpt
+**/models/
+**/checkpoints/
+**/saved_models/
+yolov*.pt
+sam*.pth
+sam*.pt
+
+# Python Virtual Environments
+venv/
+ENV/
+env/
+.venv
+.virtualenv
+virtualenv/
+**/venv/
+**/ENV/
+**/env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Logs
+*.log
+logs/
+*.log.*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+.pnpm-debug.log*
+api-latest.log
+api.log
+ai-services.log
+web.log
+**/logs/
+**/audit/
+
+# Build outputs and caches
+.next/
+out/
+build/
+dist/
+.cache/
+.parcel-cache/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+.webpack/
+.jest-cache/
+
+# Database files
+*.sqlite
+*.sqlite3
+*.db
+*.db3
+database.yml
+database.json
+*.sql
+*.dump
+*.bson
+!prisma/migrations/**/*.sql
+!schema.sql
+!seed.sql
+
+# API Keys and credentials
+**/api-keys/
+**/credentials/
+**/secrets/
+service-account*.json
+firebase*.json
+google-services.json
+GoogleService-Info.plist
+mindbody*.json
+stripe*.json
+sendgrid*.json
+payment*.json
+**/tenant-keys/
+**/tenant-credentials/
+**/payment-keys/
+**/stripe-keys/
+**/mindbody-credentials/
+
+# Production readiness reports and sensitive documentation
+PRODUCTION_READINESS_REPORT.md
+**/compliance/
+**/security-audit/
+
+# Prisma
+prisma/migrations/*/
+!prisma/migrations/*/migration.sql
+
+# Serena cache
+.serena/cache/
+
+# Upload directories
+uploads/
+public/uploads/
+static/uploads/
+
+# Backup and archive files
+*.backup
+*.bkp
+*.old
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+
+# AWS/Cloud
+.aws/
+aws-exports.js
+.gcloud/
+gcloud-service-key.json
+.azure/
+local.settings.json
+kubeconfig
+*.kubeconfig
+.netlify/
+.firebase/
+.firebaserc
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+terraform.tfvars
+*.auto.tfvars
+
+# Docker
+docker-compose.override.yml
+
+# Session and cookie files
+sessions/
+*.session
+*.cookie
+
+# Testing coverage
+coverage/
+.nyc_output/
+*.lcov
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+.tmp/
+.temp/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Test files that might contain sensitive data
+test-lead-creation.js
+test_consumer.py
+test_floor_plan.png
+
+# Config files with potential secrets
+config/production.json
+config/staging.json
+config/local.json
+!config/default.json
+!config/example.json

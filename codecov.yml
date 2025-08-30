@@ -1,0 +1,113 @@
+# Codecov configuration for test coverage reporting
+coverage:
+  precision: 2
+  round: down
+  range: "70...100"
+  
+  status:
+    # Overall project coverage
+    project:
+      default:
+        target: 75%
+        threshold: 5%
+        if_no_uploads: error
+        if_not_found: success
+        if_ci_failed: error
+        
+    # Pull request coverage  
+    patch:
+      default:
+        target: 80%
+        threshold: 10%
+        if_no_uploads: error
+        if_not_found: success
+        if_ci_failed: error
+
+# Component-specific coverage targets
+component_management:
+  individual_components:
+    - component_id: api
+      name: "API Service"
+      paths:
+        - "apps/api/src/**/*.ts"
+      flags:
+        - api-tests
+      target: 80%
+      
+    - component_id: web
+      name: "Web Application" 
+      paths:
+        - "apps/web/app/**/*.{ts,tsx}"
+        - "apps/web/components/**/*.{ts,tsx}"
+        - "apps/web/lib/**/*.{ts,tsx}"
+      flags:
+        - web-tests
+      target: 75%
+      
+    - component_id: ai-services
+      name: "AI Services"
+      paths:
+        - "apps/ai-services/src/**/*.py"
+      flags:
+        - ai-services-tests
+      target: 70%
+
+# Ignore certain files from coverage
+ignore:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/test-*"
+  - "**/__tests__/**"
+  - "**/__mocks__/**"
+  - "**/coverage/**"
+  - "**/node_modules/**"
+  - "**/dist/**"
+  - "**/build/**"
+  - "**/.next/**"
+  - "**/venv/**"
+  - "**/*.d.ts"
+  - "**/types/**"
+  - "**/*types.ts"
+  - "apps/web/app/layout.tsx"
+  - "apps/web/app/not-found.tsx"
+  - "apps/web/app/loading.tsx"
+  - "apps/web/app/error.tsx"
+  - "apps/api/src/main.ts"
+  - "apps/api/prisma/**"
+  - "apps/ai-services/models/**"
+
+# Comment behavior
+comment:
+  layout: "reach,diff,flags,tree,reach"
+  behavior: default
+  require_changes: false
+  require_base: false
+  require_head: true
+
+# GitHub integration
+github:
+  require_ci_to_pass: yes
+
+# Flags for different test types
+flags:
+  api-tests:
+    paths:
+      - apps/api/src/
+    carryforward: false
+    
+  web-tests:
+    paths:
+      - apps/web/app/
+      - apps/web/components/
+      - apps/web/lib/
+    carryforward: false
+    
+  ai-services-tests:
+    paths:
+      - apps/ai-services/src/
+    carryforward: false
+    
+  e2e-tests:
+    paths:
+      - apps/web/e2e/
+    carryforward: false

@@ -1,0 +1,360 @@
+# Traefik Load Balancer Configuration for OLGulve Project
+# This configuration provides:
+# - Automatic service discovery with Docker labels
+# - Load balancing with health checks
+# - Auto-scaling support
+# - SSL termination
+# - Dashboard and monitoring
+
+version: '3.8'
+
+services:
+  # Traefik Load Balancer
+  traefik:
+    image: traefik:v3.0
+    container_name: olgulve-traefik
+    restart: unless-stopped
+    command:
+      # Global configuration
+      - --global.checkNewVersion=false
+      - --global.sendAnonymousUsage=false
+      
+      # API and Dashboard
+      - --api.dashboard=true
+      - --api.debug=${TRAEFIK_DEBUG:-false}
+      - --api.insecure=${TRAEFIK_INSECURE:-false}
+      
+      # Entry points
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.traefik.address=:8080
+      
+      # Docker provider
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=traefik-network
+      - --providers.docker.watch=true
+      
+      # File provider for additional config
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+      
+      # Certificate management
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-admin@olgulve.no}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.caserver=${ACME_SERVER:-https://acme-staging-v02.api.letsencrypt.org/directory}
+      
+      # Logging
+      - --log.level=${TRAEFIK_LOG_LEVEL:-INFO}
+      - --accesslog=true
+      - --accesslog.filepath=/var/log/traefik/access.log
+      - --log.filepath=/var/log/traefik/traefik.log
+      
+      # Metrics
+      - --metrics.prometheus=true
+      - --metrics.prometheus.addEntryPointsLabels=true
+      - --metrics.prometheus.addServicesLabels=true
+      
+      # Health check
+      - --ping=true
+      
+    environment:
+      - TRAEFIK_LOG_LEVEL=${TRAEFIK_LOG_LEVEL:-INFO}
+    ports:
+      - "80:80"     # HTTP
+      - "443:443"   # HTTPS
+      - "8080:8080" # Dashboard (secure in production)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./traefik/letsencrypt:/letsencrypt
+      - ./traefik/logs:/var/log/traefik
+    networks:
+      - traefik-network
+      - olgulve-network
+    labels:
+      # Enable Traefik for itself (dashboard)
+      - "traefik.enable=true"
+      
+      # Dashboard configuration
+      - "traefik.http.routers.traefik-dashboard.rule=Host(`traefik.${DOMAIN:-localhost}`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
+      - "traefik.http.routers.traefik-dashboard.service=api@internal"
+      - "traefik.http.routers.traefik-dashboard.middlewares=dashboard-auth"
+      - "traefik.http.middlewares.dashboard-auth.basicauth.users=${TRAEFIK_DASHBOARD_AUTH:-admin:$$2y$$10$$Xl0pWPu4NGCjzC5G4.5uMOOQqpKUQ9YnIhKS5LLrZ5uXf8YrEfm.}"
+      
+      # HTTPS redirect
+      - "traefik.http.routers.traefik-dashboard-secure.rule=Host(`traefik.${DOMAIN:-localhost}`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
+      - "traefik.http.routers.traefik-dashboard-secure.tls=true"
+      - "traefik.http.routers.traefik-dashboard-secure.tls.certresolver=letsencrypt"
+      
+      # Health check
+      - "traefik.http.routers.ping.rule=PathPrefix(`/ping`)"
+      - "traefik.http.routers.ping.service=ping@internal"
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # API Service with Load Balancing (Multiple replicas)
+  api:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-api:${VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3333
+      DATABASE_URL: postgresql://${POSTGRES_USER:-olgulve}:${POSTGRES_PASSWORD:-changeme}@pgbouncer:6432/${POSTGRES_DB:-olgulve_db}?schema=public&pgbouncer=true
+      JWT_SECRET: ${JWT_SECRET:-change-this-secret}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-changeme}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-changeme}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme}
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - traefik-network
+      - olgulve-network
+    deploy:
+      replicas: ${API_REPLICAS:-3}
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+      update_config:
+        parallelism: 1
+        delay: 30s
+        failure_action: rollback
+        monitor: 60s
+      rollback_config:
+        parallelism: 1
+        delay: 30s
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3333/health', r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      # Enable Traefik
+      - "traefik.enable=true"
+      
+      # HTTP Router
+      - "traefik.http.routers.api.rule=Host(`api.${DOMAIN:-localhost}`) || (Host(`${DOMAIN:-localhost}`) && PathPrefix(`/api`))"
+      - "traefik.http.routers.api.service=api-service"
+      - "traefik.http.routers.api.middlewares=api-cors,api-rate-limit"
+      
+      # HTTPS Router
+      - "traefik.http.routers.api-secure.rule=Host(`api.${DOMAIN:-localhost}`) || (Host(`${DOMAIN:-localhost}`) && PathPrefix(`/api`))"
+      - "traefik.http.routers.api-secure.tls=true"
+      - "traefik.http.routers.api-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.api-secure.service=api-service"
+      - "traefik.http.routers.api-secure.middlewares=api-cors,api-rate-limit,api-security"
+      
+      # Service configuration
+      - "traefik.http.services.api-service.loadbalancer.server.port=3333"
+      - "traefik.http.services.api-service.loadbalancer.healthcheck.path=/health"
+      - "traefik.http.services.api-service.loadbalancer.healthcheck.interval=30s"
+      - "traefik.http.services.api-service.loadbalancer.healthcheck.timeout=5s"
+      - "traefik.http.services.api-service.loadbalancer.sticky.cookie=true"
+      
+      # CORS middleware
+      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowmethods=GET,OPTIONS,PUT,POST,DELETE,PATCH"
+      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowheaders=*"
+      - "traefik.http.middlewares.api-cors.headers.accesscontrolalloworiginlist=https://${DOMAIN:-localhost},https://app.${DOMAIN:-localhost}"
+      - "traefik.http.middlewares.api-cors.headers.accesscontrolallowcredentials=true"
+      - "traefik.http.middlewares.api-cors.headers.addvaryheader=true"
+      
+      # Rate limiting
+      - "traefik.http.middlewares.api-rate-limit.ratelimit.burst=100"
+      - "traefik.http.middlewares.api-rate-limit.ratelimit.average=50"
+      
+      # Security headers
+      - "traefik.http.middlewares.api-security.headers.framedeny=true"
+      - "traefik.http.middlewares.api-security.headers.sslredirect=true"
+      - "traefik.http.middlewares.api-security.headers.browserxssfilter=true"
+      - "traefik.http.middlewares.api-security.headers.contenttypenosniff=true"
+      - "traefik.http.middlewares.api-security.headers.forcestsheader=true"
+      - "traefik.http.middlewares.api-security.headers.stsincludesubdomains=true"
+      - "traefik.http.middlewares.api-security.headers.stsseconds=31536000"
+
+  # Web Frontend with Load Balancing
+  web:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-web:${VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: https://api.${DOMAIN:-localhost}
+      NEXTAUTH_URL: https://${DOMAIN:-localhost}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-change-this-secret}
+    depends_on:
+      - api
+    networks:
+      - traefik-network
+      - olgulve-network
+    deploy:
+      replicas: ${WEB_REPLICAS:-2}
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+      update_config:
+        parallelism: 1
+        delay: 30s
+        failure_action: rollback
+        monitor: 60s
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/health', r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      # Enable Traefik
+      - "traefik.enable=true"
+      
+      # HTTP Router
+      - "traefik.http.routers.web.rule=Host(`${DOMAIN:-localhost}`) || Host(`app.${DOMAIN:-localhost}`)"
+      - "traefik.http.routers.web.service=web-service"
+      - "traefik.http.routers.web.middlewares=web-compress"
+      
+      # HTTPS Router  
+      - "traefik.http.routers.web-secure.rule=Host(`${DOMAIN:-localhost}`) || Host(`app.${DOMAIN:-localhost}`)"
+      - "traefik.http.routers.web-secure.tls=true"
+      - "traefik.http.routers.web-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.web-secure.service=web-service"
+      - "traefik.http.routers.web-secure.middlewares=web-compress,web-security"
+      
+      # Service configuration
+      - "traefik.http.services.web-service.loadbalancer.server.port=3000"
+      - "traefik.http.services.web-service.loadbalancer.healthcheck.path=/api/health"
+      - "traefik.http.services.web-service.loadbalancer.healthcheck.interval=30s"
+      - "traefik.http.services.web-service.loadbalancer.sticky.cookie=true"
+      
+      # Compression
+      - "traefik.http.middlewares.web-compress.compress=true"
+      
+      # Security headers
+      - "traefik.http.middlewares.web-security.headers.framedeny=true"
+      - "traefik.http.middlewares.web-security.headers.sslredirect=true"
+      - "traefik.http.middlewares.web-security.headers.browserxssfilter=true"
+      - "traefik.http.middlewares.web-security.headers.contenttypenosniff=true"
+
+  # AI Services with Load Balancing
+  ai-services:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-ai-services:${VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      PYTHONUNBUFFERED: 1
+      PORT: 8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-changeme}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      RABBITMQ_QUEUE: document_processing
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-changeme}
+      MINIO_BUCKET: documents
+      MINIO_USE_SSL: false
+      ENABLE_CONSUMER: ${ENABLE_CONSUMER:-true}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - traefik-network
+      - olgulve-network
+    deploy:
+      replicas: ${AI_REPLICAS:-2}
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+      restart_policy:
+        condition: on-failure
+        delay: 15s
+        max_attempts: 3
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    labels:
+      # Enable Traefik
+      - "traefik.enable=true"
+      
+      # HTTP Router
+      - "traefik.http.routers.ai.rule=Host(`ai.${DOMAIN:-localhost}`) || (Host(`${DOMAIN:-localhost}`) && PathPrefix(`/ai`))"
+      - "traefik.http.routers.ai.service=ai-service"
+      - "traefik.http.routers.ai.middlewares=ai-rate-limit"
+      
+      # HTTPS Router
+      - "traefik.http.routers.ai-secure.rule=Host(`ai.${DOMAIN:-localhost}`) || (Host(`${DOMAIN:-localhost}`) && PathPrefix(`/ai`))"
+      - "traefik.http.routers.ai-secure.tls=true"
+      - "traefik.http.routers.ai-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.ai-secure.service=ai-service"
+      - "traefik.http.routers.ai-secure.middlewares=ai-rate-limit,ai-security"
+      
+      # Service configuration
+      - "traefik.http.services.ai-service.loadbalancer.server.port=8000"
+      - "traefik.http.services.ai-service.loadbalancer.healthcheck.path=/health"
+      - "traefik.http.services.ai-service.loadbalancer.healthcheck.interval=60s"
+      - "traefik.http.services.ai-service.loadbalancer.healthcheck.timeout=10s"
+      
+      # Rate limiting (more conservative for AI services)
+      - "traefik.http.middlewares.ai-rate-limit.ratelimit.burst=20"
+      - "traefik.http.middlewares.ai-rate-limit.ratelimit.average=10"
+      
+      # Security headers
+      - "traefik.http.middlewares.ai-security.headers.framedeny=true"
+      - "traefik.http.middlewares.ai-security.headers.sslredirect=true"
+
+networks:
+  traefik-network:
+    external: true
+  olgulve-network:
+    external: true
+
+volumes:
+  traefik-letsencrypt:
+    name: olgulve-traefik-letsencrypt
+  traefik-logs:
+    name: olgulve-traefik-logs

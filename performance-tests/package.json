@@ -1,0 +1,46 @@
+{
+  "name": "@olgulve/performance-tests",
+  "version": "1.0.0",
+  "description": "Performance testing suite for OLGulve Project Manager",
+  "scripts": {
+    "k6:install": "curl https://github.com/grafana/k6/releases/download/v0.48.0/k6-v0.48.0-linux-amd64.tar.gz | tar xvz && mv k6-v0.48.0-linux-amd64/k6 ./k6/",
+    "k6:normal": "k6 run ./k6/normal-load.js",
+    "k6:peak": "k6 run ./k6/peak-load.js",
+    "k6:stress": "k6 run ./k6/stress-test.js",
+    "k6:spike": "k6 run ./k6/spike-test.js",
+    "k6:endurance": "k6 run ./k6/endurance-test.js",
+    "k6:all": "npm run k6:normal && npm run k6:peak && npm run k6:stress && npm run k6:spike && npm run k6:endurance",
+    "lighthouse:desktop": "node ./lighthouse/desktop-performance.js",
+    "lighthouse:mobile": "node ./lighthouse/mobile-performance.js",
+    "lighthouse:all": "npm run lighthouse:desktop && npm run lighthouse:mobile",
+    "jmeter:install": "wget https://downloads.apache.org/jmeter/binaries/apache-jmeter-5.6.3.tgz && tar xzf apache-jmeter-5.6.3.tgz",
+    "jmeter:run": "./apache-jmeter-5.6.3/bin/jmeter -n -t ./jmeter/test-plan.jmx -l ./reports/jmeter-results.jtl -e -o ./reports/jmeter-html",
+    "db:analyze": "node ./database/query-analyzer.js",
+    "db:profile": "node ./database/connection-pool-monitor.js",
+    "report:generate": "node ./scripts/generate-report.js",
+    "test:all": "npm run k6:all && npm run lighthouse:all && npm run db:analyze && npm run report:generate",
+    "monitor:start": "node ./scripts/performance-monitor.js",
+    "baseline:create": "node ./scripts/create-baseline.js",
+    "baseline:compare": "node ./scripts/compare-baseline.js"
+  },
+  "dependencies": {
+    "lighthouse": "^11.0.0",
+    "puppeteer": "^21.5.2",
+    "pg": "^8.11.0",
+    "chalk": "^4.1.2",
+    "cli-table3": "^0.6.3",
+    "date-fns": "^2.30.0",
+    "dotenv": "^16.0.3",
+    "axios": "^1.6.0",
+    "ws": "^8.14.2",
+    "socket.io-client": "^4.5.0",
+    "pino": "^8.15.0",
+    "pino-pretty": "^10.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.8.0",
+    "@types/pg": "^8.10.0",
+    "typescript": "^5.2.2",
+    "ts-node": "^10.9.1"
+  }
+}

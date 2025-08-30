@@ -1,0 +1,9 @@
+{
+  "name": "@olgulve/shared",
+  "version": "1.0.0",
+  "main": "src/index.js",
+  "exports": {
+    "./validation": "./src/validation.js",
+    "./types": "./src/types.js"
+  }
+}

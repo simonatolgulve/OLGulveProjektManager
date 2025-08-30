@@ -1,0 +1,144 @@
+# Grafana datasources configuration for OLGulve Project Manager
+apiVersion: 1
+
+datasources:
+  # Primary Prometheus datasource
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      httpMethod: POST
+      manageAlerts: true
+      prometheusType: Prometheus
+      prometheusVersion: 2.48.0
+      cacheLevel: 'High'
+      disableMetricsLookup: false
+      customQueryParameters: ''
+      timeInterval: 15s
+    secureJsonData:
+      # Add authentication if needed
+      # basicAuthPassword: 'password'
+
+  # VictoriaMetrics for long-term storage
+  - name: VictoriaMetrics
+    type: prometheus
+    access: proxy
+    url: http://victoriametrics:8428
+    isDefault: false
+    editable: true
+    jsonData:
+      httpMethod: POST
+      prometheusType: Prometheus
+      prometheusVersion: 2.48.0
+      cacheLevel: 'High'
+      timeInterval: 15s
+      exemplarTraceIdDestinations:
+        - name: Jaeger
+          datasourceUid: jaeger-uid
+
+  # Elasticsearch for logs
+  - name: Elasticsearch
+    type: elasticsearch
+    access: proxy
+    url: http://elasticsearch:9200
+    database: 'logstash-*'
+    isDefault: false
+    editable: true
+    jsonData:
+      interval: Daily
+      timeField: '@timestamp'
+      esVersion: '8.0.0'
+      logLevelField: 'level'
+      logMessageField: 'message'
+      maxConcurrentShardRequests: 5
+
+  # Loki for lightweight log aggregation
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: false
+    editable: true
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - datasourceUid: jaeger-uid
+          matcherRegex: 'trace_id=(\w+)'
+          name: TraceID
+          url: '$${__value.raw}'
+
+  # Jaeger for distributed tracing
+  - name: Jaeger
+    type: jaeger
+    uid: jaeger-uid
+    access: proxy
+    url: http://jaeger:16686
+    isDefault: false
+    editable: true
+    jsonData:
+      tracesToLogs:
+        datasourceUid: loki
+        tags: ['job', 'instance', 'pod', 'namespace']
+        mappedTags: [{ key: 'service.name', value: 'service' }]
+        mapTagNamesEnabled: false
+        spanStartTimeShift: '1h'
+        spanEndTimeShift: '1h'
+        filterByTraceID: false
+        filterBySpanID: false
+
+  # Redis data source for cache monitoring
+  - name: Redis
+    type: redis-datasource
+    access: proxy
+    url: redis://redis-node-1:7001
+    isDefault: false
+    editable: true
+    jsonData:
+      client: standalone
+      poolSize: 5
+      timeout: 10
+      pingInterval: 0
+      pipelining: 0
+    secureJsonData:
+      password: '${REDIS_PASSWORD}'
+
+  # TestData for demo dashboards
+  - name: TestData
+    type: testdata
+    uid: testdata-uid
+    isDefault: false
+    editable: false
+
+# Notification channels
+notifiers:
+  - name: Slack Alerts
+    type: slack
+    uid: slack-alerts
+    settings:
+      url: '${SLACK_WEBHOOK_URL}'
+      channel: '#monitoring'
+      title: 'Grafana Alert'
+      text: |
+        {{ range .Alerts }}
+        {{ .Annotations.summary }}
+        {{ end }}
+    sendReminder: true
+    disableResolveMessage: false
+    frequency: 10m
+
+  - name: Email Alerts
+    type: email
+    uid: email-alerts
+    settings:
+      addresses: '${ALERT_EMAIL}'
+      subject: '[Grafana] {{ .CommonLabels.alertname }}'
+      message: |
+        {{ range .Alerts }}
+        Alert: {{ .Annotations.summary }}
+        Description: {{ .Annotations.description }}
+        {{ end }}
+    sendReminder: false
+    disableResolveMessage: false

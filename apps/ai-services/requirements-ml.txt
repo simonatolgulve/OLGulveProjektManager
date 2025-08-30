@@ -1,0 +1,65 @@
+# Advanced ML and AI requirements for Tasks 043, 044, 046
+
+# Core ML frameworks
+torch>=2.0.0
+torchvision>=0.15.0
+tensorflow>=2.13.0  # For alternative models
+onnxruntime>=1.15.0
+onnx>=1.14.0
+
+# Transfer learning and fine-tuning
+transformers>=4.30.0
+timm>=0.9.0  # PyTorch Image Models
+albumentations>=1.3.0  # Advanced image augmentations
+
+# Experiment tracking and model management
+mlflow>=2.5.0
+wandb>=0.15.0  # Alternative to MLflow
+optuna>=3.2.0  # Hyperparameter optimization
+
+# Confidence scoring and calibration
+scikit-learn>=1.3.0
+scipy>=1.11.0
+uncertainty-toolbox>=0.1.0
+
+# GPU optimization
+# nvidia-dali>=1.28.0  # NVIDIA Data Loading Library (optional, requires CUDA)
+# tensorrt>=8.6.0  # TensorRT for inference optimization (optional, requires CUDA)
+# torch2trt>=0.4.0  # PyTorch to TensorRT converter (optional)
+
+# Monitoring and profiling
+gputil>=1.4.0
+psutil>=5.9.0
+py3nvml>=0.2.7  # NVIDIA GPU monitoring
+
+# Data handling
+pillow>=10.0.0
+opencv-python>=4.8.0
+h5py>=3.9.0
+lmdb>=1.4.0  # For efficient data storage
+
+# Statistical analysis
+statsmodels>=0.14.0
+seaborn>=0.12.0
+plotly>=5.15.0
+
+# Danish NLP (for text in flooring documents)
+spacy>=3.6.0
+# Run: python -m spacy download da_core_news_sm
+
+# Computer vision specific
+segment-anything>=1.0  # SAM for segmentation
+ultralytics>=8.0.0  # YOLO models
+detectron2>=0.6  # Facebook's detection library (optional)
+
+# Distributed training (optional)
+# horovod>=0.28.0
+# ray[tune]>=2.5.0
+
+# Model compression
+neural-compressor>=2.3.0  # Intel's quantization toolkit
+onnxmltools>=1.11.0
+
+# Testing
+pytest-benchmark>=4.0.0
+pytest-mock>=3.11.0

@@ -1,0 +1,33 @@
+{
+  "elapsed": 78.167,
+  "totalRequests": 3504,
+  "totalResponses": 3504,
+  "totalErrors": 0,
+  "totalTimeouts": 0,
+  "requestsPerSecond": 44.827100950528994,
+  "responsesPerSecond": 44.827100950528994,
+  "errorRate": 0,
+  "timeoutRate": 0,
+  "averageResponseTime": 27.67437214611872,
+  "medianResponseTime": 3,
+  "p95ResponseTime": 57,
+  "p99ResponseTime": 84,
+  "minResponseTime": 0,
+  "maxResponseTime": 219,
+  "statusCodes": {
+    "200": 1748,
+    "401": 1756
+  },
+  "activeRequests": 0,
+  "memoryUsage": {
+    "rss": 61091840,
+    "heapTotal": 11264000,
+    "heapUsed": 8162944,
+    "external": 2038388,
+    "arrayBuffers": 155110
+  },
+  "cpuUsage": {
+    "user": 1129673,
+    "system": 146343
+  }
+}

@@ -1,0 +1,256 @@
+{
+  "documentId": "test_doc_confidence_001",
+  "projectId": "test_project_001",
+  "rooms": [
+    {
+      "id": "room_001",
+      "type": "bedroom",
+      "confidence": 0.92,
+      "bbox": {
+        "x": 100,
+        "y": 100,
+        "width": 200,
+        "height": 150
+      },
+      "area_m2": 30.0,
+      "page": 1,
+      "objects": [
+        {
+          "id": "obj_001",
+          "type": "door",
+          "confidence": 0.88,
+          "bbox": {
+            "x": 200,
+            "y": 100,
+            "width": 20,
+            "height": 40
+          },
+          "room_id": "room_001",
+          "page": 1
+        },
+        {
+          "id": "obj_002",
+          "type": "window",
+          "confidence": 0.55,
+          "bbox": {
+            "x": 150,
+            "y": 100,
+            "width": 30,
+            "height": 30
+          },
+          "room_id": "room_001",
+          "page": 1
+        }
+      ],
+      "objectCounts": {
+        "doors": 1,
+        "windows": 1,
+        "fixtures": 0,
+        "total": 2
+      },
+      "requiresReview": false
+    },
+    {
+      "id": "room_002",
+      "type": "bathroom",
+      "confidence": 0.65,
+      "bbox": {
+        "x": 310,
+        "y": 100,
+        "width": 100,
+        "height": 100
+      },
+      "area_m2": 10.0,
+      "page": 1,
+      "objects": [
+        {
+          "id": "obj_003",
+          "type": "fixture",
+          "subtype": "toilet",
+          "confidence": 0.25,
+          "bbox": {
+            "x": 320,
+            "y": 120,
+            "width": 25,
+            "height": 25
+          },
+          "room_id": "room_002",
+          "page": 1
+        }
+      ],
+      "objectCounts": {
+        "doors": 0,
+        "windows": 0,
+        "fixtures": 1,
+        "total": 1
+      },
+      "requiresReview": true
+    },
+    {
+      "id": "room_003",
+      "type": "kitchen",
+      "confidence": 0.45,
+      "bbox": {
+        "x": 100,
+        "y": 260,
+        "width": 150,
+        "height": 120
+      },
+      "area_m2": 18.0,
+      "page": 1,
+      "objects": [],
+      "objectCounts": {
+        "doors": 0,
+        "windows": 0,
+        "fixtures": 0,
+        "total": 0
+      },
+      "requiresReview": true
+    }
+  ],
+  "objects": [
+    {
+      "id": "obj_001",
+      "type": "door",
+      "confidence": 0.88,
+      "bbox": {
+        "x": 200,
+        "y": 100,
+        "width": 20,
+        "height": 40
+      },
+      "room_id": "room_001",
+      "page": 1
+    },
+    {
+      "id": "obj_002",
+      "type": "window",
+      "confidence": 0.55,
+      "bbox": {
+        "x": 150,
+        "y": 100,
+        "width": 30,
+        "height": 30
+      },
+      "room_id": "room_001",
+      "page": 1
+    },
+    {
+      "id": "obj_003",
+      "type": "fixture",
+      "subtype": "toilet",
+      "confidence": 0.25,
+      "bbox": {
+        "x": 320,
+        "y": 120,
+        "width": 25,
+        "height": 25
+      },
+      "room_id": "room_002",
+      "page": 1
+    }
+  ],
+  "images": [
+    "page_1.png"
+  ],
+  "visualizations": {
+    "room_detections": [],
+    "object_detections": []
+  },
+  "timestamp": 1756428755.2824903,
+  "status": "COMPLETED",
+  "processedAt": "2025-08-29T00:52:35.274363+00:00",
+  "summary": {
+    "description": "Floor plan analysis complete. Detected 3 rooms with total area of 58.0 m\u00b2. Found 3 objects including doors, windows, and fixtures.",
+    "roomBreakdown": {
+      "bedroom": 1,
+      "bathroom": 1,
+      "kitchen": 1
+    },
+    "objectBreakdown": {
+      "door": 1,
+      "window": 1,
+      "fixture": 1
+    },
+    "confidence": 0.617,
+    "requiresReview": true,
+    "reviewItems": 4,
+    "processingComplete": true
+  },
+  "statistics": {
+    "rooms": {
+      "total": 3,
+      "byType": {
+        "bedroom": 1,
+        "bathroom": 1,
+        "kitchen": 1
+      },
+      "totalArea": 58.0,
+      "averageArea": 19.33,
+      "averageConfidence": 0.673
+    },
+    "objects": {
+      "total": 3,
+      "byType": {
+        "door": 1,
+        "window": 1,
+        "fixture": 1
+      },
+      "averageConfidence": 0.56
+    },
+    "quality": {
+      "overallConfidence": 0.617,
+      "requiresReview": true,
+      "lowConfidenceCount": 4
+    }
+  },
+  "lowConfidenceItems": [
+    {
+      "type": "object",
+      "id": "obj_003",
+      "confidence": 0.25,
+      "objectType": "fixture",
+      "subtype": "toilet",
+      "page": 1,
+      "reason": "Low detection confidence"
+    },
+    {
+      "type": "room",
+      "id": "room_003",
+      "confidence": 0.45,
+      "roomType": "kitchen",
+      "page": 1,
+      "reason": "Low detection confidence"
+    },
+    {
+      "type": "object",
+      "id": "obj_002",
+      "confidence": 0.55,
+      "objectType": "window",
+      "subtype": null,
+      "page": 1,
+      "reason": "Low detection confidence"
+    },
+    {
+      "type": "room",
+      "id": "room_002",
+      "confidence": 0.65,
+      "roomType": "bathroom",
+      "page": 1,
+      "reason": "Low detection confidence"
+    }
+  ],
+  "metadata": {
+    "total_pages": 1,
+    "processing_pipeline": [
+      "PreprocessorWorker",
+      "RoomDetectorWorker",
+      "ObjectDetectorWorker",
+      "ResultProcessorWorker"
+    ],
+    "worker": "ResultProcessorWorker"
+  },
+  "resultPath": "test_project_001/test_doc_confidence_001/final_result.json",
+  "worker": "ResultProcessorWorker",
+  "previous_worker": "ResultProcessorWorker"
+}

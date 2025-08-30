@@ -1,0 +1,215 @@
+name: Performance Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Run performance tests every night at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: 'Test scenario to run'
+        required: false
+        default: 'load'
+        type: choice
+        options:
+          - smoke
+          - load
+          - stress
+          - spike
+          - soak
+
+jobs:
+  performance-regression:
+    runs-on: ubuntu-latest
+    
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: olgulve_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+    
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: |
+          npm ci
+          cd apps/api && npm ci
+          cd ../web && npm ci
+      
+      - name: Setup database
+        run: |
+          cd apps/api
+          npx prisma migrate deploy
+          npx prisma db seed
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/olgulve_test
+      
+      - name: Start API server
+        run: |
+          cd apps/api
+          npm run build
+          npm start &
+          sleep 10
+        env:
+          NODE_ENV: production
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/olgulve_test
+          REDIS_URL: redis://localhost:6379
+          PORT: 4000
+      
+      - name: Start web server
+        run: |
+          cd apps/web
+          npm run build
+          npm start &
+          sleep 10
+        env:
+          NODE_ENV: production
+          NEXT_PUBLIC_API_URL: http://localhost:4000
+          PORT: 3000
+      
+      - name: Install k6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install k6
+      
+      - name: Run performance tests
+        run: |
+          SCENARIO=${{ github.event.inputs.scenario || 'load' }}
+          k6 run \
+            --out json=performance/reports/results.json \
+            --summary-export=performance/reports/summary.json \
+            -e BASE_URL=http://localhost:4000 \
+            -e SCENARIO=$SCENARIO \
+            performance/k6/scenarios/api-endpoints.js
+      
+      - name: Analyze results
+        id: analyze
+        run: |
+          node performance/scripts/analyze-results.js
+      
+      - name: Upload performance artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: performance-results
+          path: |
+            performance/reports/
+            performance/profiles/
+      
+      - name: Compare with baseline
+        id: compare
+        run: |
+          node performance/scripts/compare-baseline.js
+        continue-on-error: true
+      
+      - name: Comment PR with results
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const fs = require('fs');
+            const summary = JSON.parse(fs.readFileSync('performance/reports/summary.json', 'utf8'));
+            const comparison = JSON.parse(fs.readFileSync('performance/reports/comparison.json', 'utf8'));
+            
+            const comment = `## 🚀 Performance Test Results
+            
+            ### Summary
+            - **Total Requests:** ${summary.metrics.http_reqs.values.count}
+            - **Request Rate:** ${summary.metrics.http_reqs.values.rate.toFixed(2)}/s
+            - **Error Rate:** ${(summary.metrics.http_req_failed.values.rate * 100).toFixed(2)}%
+            - **Avg Response Time:** ${summary.metrics.http_req_duration.values.avg.toFixed(2)}ms
+            
+            ### Response Time Percentiles
+            | Percentile | Time (ms) | Target | Status |
+            |------------|-----------|--------|--------|
+            | p50 | ${summary.metrics.http_req_duration.values.med.toFixed(2)} | < 200ms | ${summary.metrics.http_req_duration.values.med < 200 ? '✅' : '❌'} |
+            | p95 | ${summary.metrics.http_req_duration.values['p(95)'].toFixed(2)} | < 500ms | ${summary.metrics.http_req_duration.values['p(95)'] < 500 ? '✅' : '❌'} |
+            | p99 | ${summary.metrics.http_req_duration.values['p(99)'].toFixed(2)} | < 1000ms | ${summary.metrics.http_req_duration.values['p(99)'] < 1000 ? '✅' : '❌'} |
+            
+            ### Comparison with Baseline
+            ${comparison.regression ? '⚠️ **Performance regression detected!**' : '✅ **No regression detected**'}
+            
+            | Metric | Baseline | Current | Change |
+            |--------|----------|---------|--------|
+            | p95 Response Time | ${comparison.baseline.p95}ms | ${comparison.current.p95}ms | ${comparison.p95Change}% |
+            | Error Rate | ${comparison.baseline.errorRate}% | ${comparison.current.errorRate}% | ${comparison.errorRateChange}% |
+            | Throughput | ${comparison.baseline.throughput}/s | ${comparison.current.throughput}/s | ${comparison.throughputChange}% |
+            `;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+      
+      - name: Fail if regression detected
+        if: steps.compare.outputs.regression == 'true'
+        run: |
+          echo "Performance regression detected!"
+          exit 1
+
+  lighthouse-audit:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      
+      - name: Install dependencies
+        run: |
+          cd apps/web
+          npm ci
+      
+      - name: Build application
+        run: |
+          cd apps/web
+          npm run build
+      
+      - name: Run Lighthouse CI
+        run: |
+          npm install -g @lhci/cli
+          lhci autorun
+        env:
+          LHCI_GITHUB_APP_TOKEN: ${{ secrets.LHCI_GITHUB_APP_TOKEN }}
+      
+      - name: Upload Lighthouse results
+        uses: actions/upload-artifact@v3
+        with:
+          name: lighthouse-results
+          path: .lighthouseci/

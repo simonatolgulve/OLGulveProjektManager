@@ -1,0 +1,291 @@
+# Security Alert Webhook Configuration
+# Sends security alerts to various channels
+
+global:
+  # Resolve timeout
+  resolve_timeout: 5m
+  
+  # SMTP Configuration
+  smtp_from: 'security-alerts@olgulve.dk'
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_auth_username: 'security@olgulve.dk'
+  smtp_auth_password: '${SMTP_PASSWORD}'
+  smtp_require_tls: true
+  
+  # Slack Configuration
+  slack_api_url: '${SLACK_WEBHOOK_URL}'
+  
+  # PagerDuty Configuration
+  pagerduty_url: 'https://events.pagerduty.com/v2/enqueue'
+
+# Templates for notifications
+templates:
+  - '/etc/alertmanager/templates/*.tmpl'
+
+# Route tree for alerts
+route:
+  # Default route
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 10s
+  group_interval: 10s
+  repeat_interval: 12h
+  receiver: 'security-team'
+  
+  # Child routes for specific alert types
+  routes:
+    # Critical security alerts
+    - match:
+        severity: critical
+        category: security
+      receiver: 'security-critical'
+      group_wait: 0s
+      repeat_interval: 1h
+      continue: true
+    
+    # SQL Injection attempts
+    - match:
+        alert_type: sql_injection
+      receiver: 'security-sql-injection'
+      group_wait: 0s
+      repeat_interval: 30m
+      continue: true
+    
+    # XSS attempts
+    - match:
+        alert_type: xss_attempt
+      receiver: 'security-xss'
+      group_wait: 0s
+      repeat_interval: 30m
+      continue: true
+    
+    # Authentication failures
+    - match:
+        alert_type: auth_failure
+      receiver: 'security-auth'
+      group_wait: 30s
+      repeat_interval: 2h
+      continue: true
+    
+    # Brute force attacks
+    - match:
+        alert_type: brute_force
+      receiver: 'security-brute-force'
+      group_wait: 0s
+      repeat_interval: 15m
+      continue: true
+    
+    # File integrity violations
+    - match:
+        alert_type: file_integrity
+      receiver: 'security-file-integrity'
+      group_wait: 1m
+      repeat_interval: 4h
+      continue: true
+    
+    # Container security events
+    - match:
+        alert_type: container_security
+      receiver: 'security-container'
+      group_wait: 30s
+      repeat_interval: 2h
+      continue: true
+    
+    # DDoS attacks
+    - match:
+        alert_type: ddos_attack
+      receiver: 'security-ddos'
+      group_wait: 0s
+      repeat_interval: 10m
+      continue: true
+    
+    # Vulnerability detected
+    - match:
+        alert_type: vulnerability
+      receiver: 'security-vulnerability'
+      group_wait: 5m
+      repeat_interval: 24h
+      continue: true
+
+# Alert receivers
+receivers:
+  # Default security team
+  - name: 'security-team'
+    email_configs:
+      - to: 'security@olgulve.dk'
+        send_resolved: true
+        headers:
+          Subject: '[SECURITY] {{ .GroupLabels.alertname }} - {{ .CommonLabels.severity }}'
+        html: |
+          <h2>Security Alert: {{ .GroupLabels.alertname }}</h2>
+          <p><b>Severity:</b> {{ .CommonLabels.severity }}</p>
+          <p><b>Environment:</b> {{ .CommonLabels.environment }}</p>
+          <p><b>Description:</b> {{ .CommonAnnotations.description }}</p>
+          <p><b>Details:</b></p>
+          <ul>
+          {{ range .Alerts }}
+            <li>{{ .Annotations.summary }}</li>
+          {{ end }}
+          </ul>
+    slack_configs:
+      - channel: '#security-alerts'
+        title: 'Security Alert'
+        text: '{{ .GroupLabels.alertname }} - {{ .CommonLabels.severity }}'
+        send_resolved: true
+  
+  # Critical security alerts
+  - name: 'security-critical'
+    pagerduty_configs:
+      - service_key: '${PAGERDUTY_SERVICE_KEY}'
+        description: 'CRITICAL Security Alert: {{ .GroupLabels.alertname }}'
+        details:
+          severity: '{{ .CommonLabels.severity }}'
+          alert_type: '{{ .CommonLabels.alert_type }}'
+          source_ip: '{{ .CommonLabels.source_ip }}'
+          target: '{{ .CommonLabels.target }}'
+    email_configs:
+      - to: 'security@olgulve.dk,cto@olgulve.dk,devops@olgulve.dk'
+        send_resolved: true
+        headers:
+          Subject: '[CRITICAL SECURITY] {{ .GroupLabels.alertname }}'
+          Priority: 'urgent'
+    slack_configs:
+      - channel: '#security-critical'
+        title: 'CRITICAL Security Alert'
+        text: '<!channel> CRITICAL: {{ .GroupLabels.alertname }}'
+        color: 'danger'
+    webhook_configs:
+      - url: '${SECURITY_WEBHOOK_URL}'
+        send_resolved: true
+  
+  # SQL Injection alerts
+  - name: 'security-sql-injection'
+    email_configs:
+      - to: 'security@olgulve.dk,dev@olgulve.dk'
+        headers:
+          Subject: '[SQL INJECTION DETECTED] {{ .CommonLabels.source_ip }}'
+        html: |
+          <h2 style="color: red;">SQL Injection Attempt Detected</h2>
+          <p><b>Source IP:</b> {{ .CommonLabels.source_ip }}</p>
+          <p><b>Target Endpoint:</b> {{ .CommonLabels.endpoint }}</p>
+          <p><b>Payload:</b> <code>{{ .CommonAnnotations.payload }}</code></p>
+          <p><b>Action Taken:</b> IP has been blocked</p>
+    webhook_configs:
+      - url: '${WAF_WEBHOOK_URL}'
+        http_config:
+          headers:
+            X-Action: 'block_ip'
+            X-IP: '{{ .CommonLabels.source_ip }}'
+            X-Duration: '86400'
+  
+  # XSS alerts
+  - name: 'security-xss'
+    email_configs:
+      - to: 'security@olgulve.dk,dev@olgulve.dk'
+        headers:
+          Subject: '[XSS ATTEMPT] {{ .CommonLabels.source_ip }}'
+        html: |
+          <h2 style="color: orange;">XSS Attempt Detected</h2>
+          <p><b>Source IP:</b> {{ .CommonLabels.source_ip }}</p>
+          <p><b>Target:</b> {{ .CommonLabels.target }}</p>
+          <p><b>Payload:</b> <code>{{ .CommonAnnotations.payload }}</code></p>
+  
+  # Authentication failure alerts
+  - name: 'security-auth'
+    email_configs:
+      - to: 'security@olgulve.dk'
+        headers:
+          Subject: '[AUTH FAILURE] Multiple failed login attempts'
+        html: |
+          <h2>Authentication Failures Detected</h2>
+          <p><b>Source IP:</b> {{ .CommonLabels.source_ip }}</p>
+          <p><b>Username:</b> {{ .CommonLabels.username }}</p>
+          <p><b>Failure Count:</b> {{ .CommonAnnotations.failure_count }}</p>
+          <p><b>Time Window:</b> {{ .CommonAnnotations.time_window }}</p>
+  
+  # Brute force alerts
+  - name: 'security-brute-force'
+    email_configs:
+      - to: 'security@olgulve.dk'
+        headers:
+          Subject: '[BRUTE FORCE] Attack detected from {{ .CommonLabels.source_ip }}'
+    slack_configs:
+      - channel: '#security-alerts'
+        title: 'Brute Force Attack'
+        text: 'Brute force detected from {{ .CommonLabels.source_ip }}'
+        color: 'danger'
+    webhook_configs:
+      - url: '${FAIL2BAN_WEBHOOK_URL}'
+        http_config:
+          headers:
+            X-Action: 'permanent_ban'
+            X-IP: '{{ .CommonLabels.source_ip }}'
+  
+  # File integrity alerts
+  - name: 'security-file-integrity'
+    email_configs:
+      - to: 'security@olgulve.dk,ops@olgulve.dk'
+        headers:
+          Subject: '[FILE INTEGRITY] Unauthorized file modification'
+        html: |
+          <h2>File Integrity Violation</h2>
+          <p><b>File:</b> {{ .CommonLabels.file_path }}</p>
+          <p><b>Action:</b> {{ .CommonLabels.action }}</p>
+          <p><b>User:</b> {{ .CommonLabels.user }}</p>
+          <p><b>Process:</b> {{ .CommonLabels.process }}</p>
+  
+  # Container security alerts
+  - name: 'security-container'
+    email_configs:
+      - to: 'security@olgulve.dk,devops@olgulve.dk'
+        headers:
+          Subject: '[CONTAINER SECURITY] {{ .GroupLabels.alertname }}'
+    slack_configs:
+      - channel: '#devops'
+        title: 'Container Security Event'
+        text: '{{ .GroupLabels.alertname }} in container {{ .CommonLabels.container }}'
+  
+  # DDoS alerts
+  - name: 'security-ddos'
+    pagerduty_configs:
+      - service_key: '${PAGERDUTY_DDOS_KEY}'
+        description: 'DDoS Attack Detected'
+    email_configs:
+      - to: 'security@olgulve.dk,ops@olgulve.dk,cto@olgulve.dk'
+        headers:
+          Subject: '[DDOS ATTACK] Active DDoS detected'
+          Priority: 'urgent'
+    webhook_configs:
+      - url: '${CLOUDFLARE_WEBHOOK_URL}'
+        http_config:
+          headers:
+            X-Action: 'enable_under_attack_mode'
+  
+  # Vulnerability alerts
+  - name: 'security-vulnerability'
+    email_configs:
+      - to: 'security@olgulve.dk,dev@olgulve.dk'
+        headers:
+          Subject: '[VULNERABILITY] {{ .CommonLabels.cve_id }} detected'
+        html: |
+          <h2>Security Vulnerability Detected</h2>
+          <p><b>CVE ID:</b> {{ .CommonLabels.cve_id }}</p>
+          <p><b>Severity:</b> {{ .CommonLabels.cvss_score }}</p>
+          <p><b>Package:</b> {{ .CommonLabels.package }}</p>
+          <p><b>Version:</b> {{ .CommonLabels.version }}</p>
+          <p><b>Fix Available:</b> {{ .CommonAnnotations.fix_version }}</p>
+
+# Inhibit rules
+inhibit_rules:
+  # Inhibit auth failures if brute force is detected
+  - source_match:
+      alert_type: 'brute_force'
+    target_match:
+      alert_type: 'auth_failure'
+    equal: ['source_ip']
+  
+  # Inhibit lower severity if critical exists
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['alertname', 'source_ip']

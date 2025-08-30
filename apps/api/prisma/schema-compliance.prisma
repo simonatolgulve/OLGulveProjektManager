@@ -1,0 +1,391 @@
+// This file extends the main schema.prisma with compliance and audit models
+// Include this in your main schema.prisma file or merge the models
+
+// Enums for Compliance System
+enum AuditEventType {
+  AUTH_LOGIN
+  AUTH_LOGOUT
+  AUTH_FAILED
+  AUTH_PASSWORD_CHANGE
+  AUTH_ACCOUNT_LOCKED
+  AUTH_MFA_ENABLED
+  AUTH_MFA_DISABLED
+  AUTH_SESSION_EXPIRED
+  AUTHZ_ACCESS_GRANTED
+  AUTHZ_ACCESS_DENIED
+  AUTHZ_ROLE_CHANGE
+  AUTHZ_PERMISSION_GRANT
+  AUTHZ_PERMISSION_REVOKE
+  DATA_READ
+  DATA_CREATE
+  DATA_UPDATE
+  DATA_DELETE
+  DATA_EXPORT
+  DATA_IMPORT
+  DATA_BULK_OPERATION
+  DOCUMENT_UPLOAD
+  DOCUMENT_DOWNLOAD
+  DOCUMENT_DELETE
+  DOCUMENT_VIEW
+  DOCUMENT_SHARE
+  FINANCIAL_READ
+  FINANCIAL_UPDATE
+  FINANCIAL_EXPORT
+  FINANCIAL_TRANSACTION
+  FINANCIAL_APPROVAL
+  ADMIN_USER_CREATE
+  ADMIN_USER_UPDATE
+  ADMIN_USER_DELETE
+  ADMIN_CONFIG_CHANGE
+  ADMIN_SYSTEM_ACCESS
+  SYSTEM_BACKUP
+  SYSTEM_RESTORE
+  SYSTEM_MAINTENANCE
+  SYSTEM_ERROR
+  SYSTEM_INTEGRATION
+  PRIVACY_DATA_REQUEST
+  PRIVACY_DATA_EXPORT
+  PRIVACY_DATA_DELETE
+  PRIVACY_CONSENT_GIVEN
+  PRIVACY_CONSENT_WITHDRAWN
+  PRIVACY_DATA_BREACH
+  COMPLIANCE_AUDIT
+  COMPLIANCE_REPORT
+  COMPLIANCE_VIOLATION
+  COMPLIANCE_REMEDIATION
+}
+
+enum DataSensitivity {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+  TOP_SECRET
+}
+
+enum ThreatLevel {
+  NONE
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AuditOutcome {
+  SUCCESS
+  FAILURE
+  PENDING
+  PARTIAL
+}
+
+enum ConsentType {
+  MARKETING
+  ANALYTICS
+  COOKIES
+  DATA_PROCESSING
+  THIRD_PARTY_SHARING
+  PROFILING
+  AUTOMATED_DECISION
+}
+
+enum GDPRRight {
+  ACCESS
+  RECTIFICATION
+  ERASURE
+  RESTRICTION
+  PORTABILITY
+  OBJECTION
+  AUTOMATED_DECISION
+}
+
+enum RetentionStrategy {
+  SOFT_DELETE
+  HARD_DELETE
+  ANONYMIZE
+}
+
+// Audit Log Model
+model AuditLog {
+  id                     String           @id @default(cuid())
+  timestamp              DateTime         @default(now())
+  eventType              AuditEventType
+  severity               String
+  riskLevel              String
+  
+  // User context
+  userId                 String?
+  userEmail              String?
+  userRole               String?
+  sessionId              String?
+  requestId              String
+  correlationId          String?
+  
+  // Request details
+  method                 String
+  path                   String
+  query                  Json?
+  headers                Json?
+  ipAddress              String
+  ipAddressHash          String?
+  userAgent              String
+  deviceFingerprint      String?
+  
+  // Response details
+  statusCode             Int?
+  responseTime           Int?
+  responseSize           Int?
+  
+  // Resource context
+  resourceId             String?
+  resourceType           String?
+  resourceOwner          String?
+  resourceTenant         String?
+  
+  // Data changes
+  beforeState            Json?
+  afterState             Json?
+  dataDiff               Json?
+  changesSummary         String[]
+  fieldsModified         String[]
+  
+  // Classification and compliance
+  dataClassification     DataSensitivity?
+  dataSensitivityLevel   String?
+  personalDataInvolved   Boolean          @default(false)
+  financialDataInvolved  Boolean          @default(false)
+  complianceFlags        String[]
+  gdprLawfulBasis        String?
+  dataRetentionPeriod    Int?
+  
+  // Security context
+  action                 String
+  outcome                AuditOutcome
+  errorMessage           String?
+  errorCode              String?
+  errorStack             String?            @db.Text
+  threatLevel            ThreatLevel?
+  anomalyDetected        Boolean          @default(false)
+  anomalyDetails         String?
+  
+  // Metadata
+  metadata               Json?
+  tags                   String[]
+  checksumData           String?
+  integrityHash          String?
+  encryptedData          String?           @db.Text
+  
+  // Location and environment
+  location               Json?
+  environment            String?
+  serverHostname         String?
+  applicationVersion     String?
+  
+  // Relations
+  user                   User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  @@index([timestamp])
+  @@index([userId])
+  @@index([eventType])
+  @@index([threatLevel])
+  @@index([outcome])
+  @@index([resourceId])
+  @@index([resourceType])
+  @@index([ipAddress])
+  @@index([sessionId])
+  @@index([dataClassification])
+  @@index([anomalyDetected])
+}
+
+// User Consent Model
+model UserConsent {
+  id            String        @id @default(cuid())
+  userId        String
+  type          ConsentType
+  granted       Boolean
+  grantedAt     DateTime?
+  withdrawnAt   DateTime?
+  version       String
+  ipAddress     String?
+  userAgent     String?
+  details       Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  
+  // Relations
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, type])
+  @@index([userId])
+  @@index([type])
+  @@index([granted])
+}
+
+// GDPR Request Model
+model GDPRRequest {
+  id                String        @id @default(cuid())
+  userId            String
+  type              GDPRRight
+  status            String        // pending, processing, completed, rejected
+  requestedAt       DateTime      @default(now())
+  completedAt       DateTime?
+  requestDetails    Json?
+  responseDetails   Json?
+  verificationToken String?
+  approvedBy        String?
+  rejectionReason   String?
+  
+  // Relations
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approver          User?         @relation("GDPRApprover", fields: [approvedBy], references: [id])
+  
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+  @@index([requestedAt])
+}
+
+// Retention Policy Model
+model RetentionPolicy {
+  id                    String             @id @default(cuid())
+  dataType              String             @unique
+  retentionDays         Int
+  archiveBeforeDelete   Boolean            @default(false)
+  complianceFramework   String[]
+  description           String
+  legalBasis            String
+  purgeStrategy         RetentionStrategy
+  archiveLocation       String?
+  notifyBeforeDeletion  Boolean            @default(false)
+  notificationDays      Int?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  
+  @@index([dataType])
+}
+
+// Deletion Report Model
+model DeletionReport {
+  id                String        @id @default(cuid())
+  executedAt        DateTime      @default(now())
+  dataType          String
+  recordsProcessed  Int
+  recordsArchived   Int
+  recordsDeleted    Int
+  recordsAnonymized Int
+  errors            Json?
+  duration          Int           // milliseconds
+  complianceProof   Json?
+  
+  @@index([executedAt])
+  @@index([dataType])
+}
+
+// Archive Metadata Model
+model ArchiveMetadata {
+  id                String        @id @default(cuid())
+  dataType          String
+  createdAt         DateTime      @default(now())
+  archivedAt        DateTime
+  recordCount       Int
+  sizeBytes         BigInt
+  checksum          String
+  location          String
+  retentionPolicy   String
+  complianceProof   Json?
+  
+  @@index([dataType])
+  @@index([archivedAt])
+}
+
+// Data Breach Model
+model DataBreach {
+  id                    String        @id @default(cuid())
+  detectedAt            DateTime      @default(now())
+  reportedAt            DateTime?
+  severity              String        // low, medium, high, critical
+  affectedUsers         String[]
+  dataTypes             String[]
+  description           String        @db.Text
+  cause                 String?       @db.Text
+  remediation           String?       @db.Text
+  notificationSent      Boolean       @default(false)
+  regulatorNotified     Boolean       @default(false)
+  investigationStatus   String?
+  rootCause             String?       @db.Text
+  preventiveMeasures    String?       @db.Text
+  
+  @@index([detectedAt])
+  @@index([severity])
+}
+
+// Compliance Report Model
+model ComplianceReport {
+  id            String        @id @default(cuid())
+  generatedAt   DateTime      @default(now())
+  reportType    String        // GDPR, SOX, ISO27001, PCI-DSS, etc.
+  period        Json          // { start: Date, end: Date }
+  data          Json
+  summary       Json
+  recommendations String[]
+  generatedBy   String?
+  approvedBy    String?
+  approvedAt    DateTime?
+  
+  // Relations
+  generator     User?         @relation("ReportGenerator", fields: [generatedBy], references: [id])
+  approver      User?         @relation("ReportApprover", fields: [approvedBy], references: [id])
+  
+  @@index([generatedAt])
+  @@index([reportType])
+}
+
+// Extend User model with compliance fields
+model User {
+  // ... existing fields ...
+  
+  // Compliance fields
+  anonymizedAt          DateTime?
+  anonymizationReason   String?
+  processingRestricted  Boolean       @default(false)
+  restrictionReason     String?
+  lastActivityAt        DateTime?
+  
+  // Compliance relations
+  auditLogs             AuditLog[]
+  userConsents          UserConsent[]
+  gdprRequests          GDPRRequest[]
+  gdprApprovals         GDPRRequest[]    @relation("GDPRApprover")
+  generatedReports      ComplianceReport[] @relation("ReportGenerator")
+  approvedReports       ComplianceReport[] @relation("ReportApprover")
+}
+
+// Extend Project model with audit fields
+model Project {
+  // ... existing fields ...
+  
+  // Audit fields
+  lastAuditedAt   DateTime?
+  deletedAt       DateTime?
+  archived        Boolean    @default(false)
+}
+
+// Extend Document model with audit fields
+model Document {
+  // ... existing fields ...
+  
+  // Audit fields
+  lastAccessedAt  DateTime?
+  accessCount     Int        @default(0)
+  deletedAt       DateTime?
+  archived        Boolean    @default(false)
+}
+
+// Extend Lead model with consent fields
+model Lead {
+  // ... existing fields ...
+  
+  // Consent fields
+  consentGiven    Boolean    @default(false)
+  consentDate     DateTime?
+  marketingOptOut Boolean    @default(false)
+}

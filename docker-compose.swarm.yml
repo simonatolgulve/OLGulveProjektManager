@@ -1,0 +1,500 @@
+version: '3.8'
+
+services:
+  # API Service with auto-scaling
+  api:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-api:${VERSION:-latest}
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:6432/${POSTGRES_DB}?schema=public&pgbouncer=true
+      JWT_SECRET: ${JWT_SECRET}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      # Circuit breaker configuration
+      CIRCUIT_BREAKER_ENABLED: true
+      CIRCUIT_BREAKER_THRESHOLD: 5
+      CIRCUIT_BREAKER_TIMEOUT: 10000
+      # Performance monitoring
+      ENABLE_METRICS: true
+      METRICS_PORT: 9464
+    networks:
+      - traefik-network
+      - olgulve-network
+    volumes:
+      - api-logs:/app/logs
+    labels:
+      # Traefik configuration
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-network"
+      
+      # Main API router
+      - "traefik.http.routers.api.rule=Host(`api.${DOMAIN:-localhost}`) || PathPrefix(`/api`)"
+      - "traefik.http.routers.api.entrypoints=websecure"
+      - "traefik.http.routers.api.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.api.service=api"
+      - "traefik.http.routers.api.middlewares=api-middleware@docker,circuit-breaker@docker"
+      
+      # Service configuration
+      - "traefik.http.services.api.loadbalancer.server.port=3001"
+      - "traefik.http.services.api.loadbalancer.healthcheck.path=/health"
+      - "traefik.http.services.api.loadbalancer.healthcheck.interval=30s"
+      - "traefik.http.services.api.loadbalancer.healthcheck.timeout=5s"
+      - "traefik.http.services.api.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.api.loadbalancer.sticky.cookie.name=api-server"
+      
+      # Custom middleware for API
+      - "traefik.http.middlewares.api-middleware.chain.middlewares=rate-limit-api@docker,security-headers@docker,retry@docker"
+      - "traefik.http.middlewares.rate-limit-api.ratelimit.burst=100"
+      - "traefik.http.middlewares.rate-limit-api.ratelimit.average=60"
+      - "traefik.http.middlewares.retry.retry.attempts=3"
+      
+      # Metrics endpoint
+      - "traefik.http.routers.api-metrics.rule=Host(`api.${DOMAIN:-localhost}`) && PathPrefix(`/metrics`)"
+      - "traefik.http.routers.api-metrics.entrypoints=websecure"
+      - "traefik.http.routers.api-metrics.service=api-metrics"
+      - "traefik.http.services.api-metrics.loadbalancer.server.port=9464"
+      
+    deploy:
+      mode: replicated
+      replicas: 3
+      update_config:
+        parallelism: 1
+        delay: 30s
+        order: start-first
+        failure_action: rollback
+        monitor: 60s
+      rollback_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+        monitor: 60s
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 768M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+      placement:
+        constraints:
+          - node.labels.tier == app || node.role == worker
+        preferences:
+          - spread: node.id
+      labels:
+        - "traefik.enable=true"
+        - "prometheus.scrape=true"
+        - "prometheus.port=9464"
+        
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # Web Application with auto-scaling
+  web:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-web:${VERSION:-latest}
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: https://api.${DOMAIN:-localhost}
+      NEXTAUTH_URL: https://${DOMAIN:-localhost}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      # Circuit breaker configuration
+      CIRCUIT_BREAKER_ENABLED: true
+      # Performance monitoring
+      ENABLE_METRICS: true
+      METRICS_PORT: 9465
+    networks:
+      - traefik-network
+      - olgulve-network
+    volumes:
+      - web-logs:/app/logs
+      - web-cache:/app/.next/cache
+    labels:
+      # Traefik configuration
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-network"
+      
+      # Main web router
+      - "traefik.http.routers.web.rule=Host(`${DOMAIN:-localhost}`) || Host(`app.${DOMAIN:-localhost}`)"
+      - "traefik.http.routers.web.entrypoints=websecure"
+      - "traefik.http.routers.web.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.web.service=web"
+      - "traefik.http.routers.web.middlewares=web-middleware@docker,circuit-breaker@docker"
+      
+      # Service configuration
+      - "traefik.http.services.web.loadbalancer.server.port=3000"
+      - "traefik.http.services.web.loadbalancer.healthcheck.path=/api/health"
+      - "traefik.http.services.web.loadbalancer.healthcheck.interval=30s"
+      - "traefik.http.services.web.loadbalancer.healthcheck.timeout=5s"
+      - "traefik.http.services.web.loadbalancer.sticky.cookie=true"
+      - "traefik.http.services.web.loadbalancer.sticky.cookie.name=web-server"
+      
+      # Custom middleware for web app
+      - "traefik.http.middlewares.web-middleware.chain.middlewares=rate-limit-web@docker,security-headers@docker,compress@docker,retry@docker"
+      - "traefik.http.middlewares.rate-limit-web.ratelimit.burst=200"
+      - "traefik.http.middlewares.rate-limit-web.ratelimit.average=100"
+      - "traefik.http.middlewares.compress.compress=true"
+      
+      # Static assets with caching
+      - "traefik.http.routers.web-static.rule=Host(`${DOMAIN:-localhost}`) && PathPrefix(`/_next/static/`, `/static/`, `/images/`)"
+      - "traefik.http.routers.web-static.middlewares=cache-static@docker"
+      - "traefik.http.middlewares.cache-static.headers.customResponseHeaders.Cache-Control=public, max-age=31536000, immutable"
+      
+    deploy:
+      mode: replicated
+      replicas: 3
+      update_config:
+        parallelism: 1
+        delay: 30s
+        order: start-first
+        failure_action: rollback
+        monitor: 60s
+      rollback_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+        monitor: 60s
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 768M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+      placement:
+        constraints:
+          - node.labels.tier == app || node.role == worker
+        preferences:
+          - spread: node.id
+      labels:
+        - "traefik.enable=true"
+        - "prometheus.scrape=true"
+        - "prometheus.port=9465"
+        
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/health', r=>{process.exit(r.statusCode===200?0:1)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # AI Services with GPU support and auto-scaling
+  ai-services:
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-$GITHUB_REPOSITORY_OWNER/olgulveprojektmanager}-ai-services:${VERSION:-latest}
+    environment:
+      PYTHONUNBUFFERED: 1
+      PORT: 8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      RABBITMQ_QUEUE: document_processing
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: documents
+      MINIO_USE_SSL: false
+      ENABLE_CONSUMER: true
+      # Circuit breaker configuration
+      CIRCUIT_BREAKER_ENABLED: true
+      CIRCUIT_BREAKER_THRESHOLD: 3
+      CIRCUIT_BREAKER_TIMEOUT: 30000
+      # Performance monitoring
+      ENABLE_METRICS: true
+      METRICS_PORT: 9466
+    networks:
+      - traefik-network
+      - olgulve-network
+    volumes:
+      - ai-models:/app/models
+      - ai-logs:/app/logs
+      - ai-cache:/app/cache
+    labels:
+      # Traefik configuration
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-network"
+      
+      # AI Services router
+      - "traefik.http.routers.ai-services.rule=Host(`ai.${DOMAIN:-localhost}`) || PathPrefix(`/ai`)"
+      - "traefik.http.routers.ai-services.entrypoints=websecure"
+      - "traefik.http.routers.ai-services.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.ai-services.service=ai-services"
+      - "traefik.http.routers.ai-services.middlewares=ai-middleware@docker,circuit-breaker@docker"
+      
+      # Service configuration with longer timeouts for AI processing
+      - "traefik.http.services.ai-services.loadbalancer.server.port=8000"
+      - "traefik.http.services.ai-services.loadbalancer.healthcheck.path=/health"
+      - "traefik.http.services.ai-services.loadbalancer.healthcheck.interval=30s"
+      - "traefik.http.services.ai-services.loadbalancer.healthcheck.timeout=10s"
+      
+      # Custom middleware for AI services
+      - "traefik.http.middlewares.ai-middleware.chain.middlewares=rate-limit-ai@docker,security-headers@docker,timeout-ai@docker"
+      - "traefik.http.middlewares.rate-limit-ai.ratelimit.burst=20"
+      - "traefik.http.middlewares.rate-limit-ai.ratelimit.average=10"
+      - "traefik.http.middlewares.timeout-ai.forwardAuth.address=http://ai-services:8000"
+      - "traefik.http.middlewares.timeout-ai.forwardAuth.trustForwardHeader=true"
+      
+    deploy:
+      mode: replicated
+      replicas: 2
+      update_config:
+        parallelism: 1
+        delay: 60s
+        order: start-first
+        failure_action: rollback
+        monitor: 120s
+      rollback_config:
+        parallelism: 1
+        delay: 30s
+        order: stop-first
+        monitor: 120s
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 300s
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '1.0'
+          memory: 1G
+      placement:
+        constraints:
+          - node.labels.tier == ai || node.labels.gpu == true
+        preferences:
+          - spread: node.id
+      labels:
+        - "traefik.enable=true"
+        - "prometheus.scrape=true"
+        - "prometheus.port=9466"
+        
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 120s
+      
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # PostgreSQL with high availability
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-olgulve_db}
+      POSTGRES_USER: ${POSTGRES_USER:-olgulve}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --locale=C"
+    networks:
+      - olgulve-network
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - postgres-logs:/var/log/postgresql
+    command: >
+      postgres
+      -c max_connections=200
+      -c shared_buffers=512MB
+      -c effective_cache_size=2GB
+      -c maintenance_work_mem=256MB
+      -c checkpoint_completion_target=0.9
+      -c wal_buffers=32MB
+      -c default_statistics_target=100
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c work_mem=2621kB
+      -c min_wal_size=2GB
+      -c max_wal_size=8GB
+      -c max_worker_processes=4
+      -c max_parallel_workers_per_gather=2
+      -c max_parallel_workers=4
+      -c max_parallel_maintenance_workers=2
+      -c synchronous_commit=on
+      -c fsync=on
+      -c full_page_writes=on
+      -c log_statement=all
+      -c log_duration=on
+      -c log_min_duration_statement=1000
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.tier == data || node.role == manager
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 4G
+        reservations:
+          cpus: '1.0'
+          memory: 2G
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+        max_attempts: 3
+        window: 120s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-olgulve} -d ${POSTGRES_DB:-olgulve_db}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # PgBouncer for connection pooling
+  pgbouncer:
+    image: pgbouncer/pgbouncer:1.21.0
+    environment:
+      DATABASES_HOST: postgres
+      DATABASES_PORT: 5432
+      DATABASES_USER: ${POSTGRES_USER:-olgulve}
+      DATABASES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      DATABASES_DBNAME: ${POSTGRES_DB:-olgulve_db}
+      POOL_MODE: transaction
+      SERVER_RESET_QUERY: DISCARD ALL
+      MAX_CLIENT_CONN: 300
+      DEFAULT_POOL_SIZE: 25
+      SERVER_LIFETIME: 3600
+      SERVER_IDLE_TIMEOUT: 600
+    networks:
+      - olgulve-network
+    depends_on:
+      - postgres
+    deploy:
+      mode: replicated
+      replicas: 2
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+      placement:
+        constraints:
+          - node.labels.tier == data || node.role == worker
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+    healthcheck:
+      test: ["CMD-SHELL", "psql -h localhost -p 6432 -U ${POSTGRES_USER:-olgulve} -d ${POSTGRES_DB:-olgulve_db} -c 'SELECT 1'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Redis for caching and sessions
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    networks:
+      - olgulve-network
+    volumes:
+      - redis-data:/data
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.tier == data || node.role == worker
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 768M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres-data:
+    name: olgulve-postgres-data
+  postgres-logs:
+    name: olgulve-postgres-logs
+  redis-data:
+    name: olgulve-redis-data
+  ai-models:
+    name: olgulve-ai-models
+  ai-logs:
+    name: olgulve-ai-logs
+  ai-cache:
+    name: olgulve-ai-cache
+  api-logs:
+    name: olgulve-api-logs
+  web-logs:
+    name: olgulve-web-logs
+  web-cache:
+    name: olgulve-web-cache
+
+networks:
+  traefik-network:
+    name: olgulve-traefik-network
+    driver: overlay
+    external: true
+  olgulve-network:
+    name: olgulve-olgulve-network
+    driver: overlay
+    attachable: true

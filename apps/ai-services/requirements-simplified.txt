@@ -1,0 +1,23 @@
+# Simplified requirements for AI pipeline optimization
+# Core ML dependencies that are already working
+torch>=2.2.0
+torchvision>=0.17.0
+numpy==1.26.2
+Pillow==10.1.0
+opencv-python-headless==4.8.1.78
+
+# System monitoring
+psutil==5.9.6
+
+# Redis for caching
+redis==5.0.1
+aioredis==2.0.1
+
+# Data handling
+pandas==2.1.4
+
+# Already installed basics
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+pydantic==2.5.0
+requests==2.32.4

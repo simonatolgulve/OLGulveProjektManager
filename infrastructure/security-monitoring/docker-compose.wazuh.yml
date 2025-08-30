@@ -1,0 +1,222 @@
+version: '3.8'
+
+services:
+  # Wazuh Manager - Central Security Manager
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.7.0
+    hostname: wazuh-manager
+    restart: unless-stopped
+    ports:
+      - "1514:1514/udp"  # Agent connection
+      - "1515:1515"      # Agent enrollment
+      - "514:514/udp"    # Syslog
+      - "55000:55000"    # API
+    environment:
+      - INDEXER_URL=https://wazuh-indexer:9200
+      - INDEXER_USERNAME=admin
+      - INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecurePassword123!}
+      - FILEBEAT_SSL_VERIFICATION_MODE=full
+      - SSL_CERTIFICATE_AUTHORITIES=/etc/ssl/root-ca.pem
+      - SSL_CERTIFICATE=/etc/ssl/filebeat.pem
+      - SSL_KEY=/etc/ssl/filebeat.key
+      - API_USERNAME=wazuh-wui
+      - API_PASSWORD=${WAZUH_API_PASSWORD:-WazuhAPI123!}
+    volumes:
+      - wazuh-manager-data:/var/ossec/data
+      - wazuh-manager-etc:/var/ossec/etc
+      - wazuh-manager-logs:/var/ossec/logs
+      - wazuh-manager-queue:/var/ossec/queue
+      - wazuh-manager-var-multigroups:/var/ossec/var/multigroups
+      - wazuh-manager-integrations:/var/ossec/integrations
+      - wazuh-manager-active-response:/var/ossec/active-response/bin
+      - wazuh-manager-agentless:/var/ossec/agentless
+      - wazuh-manager-wodles:/var/ossec/wodles
+      - filebeat-etc:/etc/filebeat
+      - filebeat-var:/var/lib/filebeat
+      - ./wazuh/ossec.conf:/var/ossec/etc/ossec.conf:ro
+      - ./wazuh/rules:/var/ossec/ruleset/rules:ro
+      - ./certs:/etc/ssl:ro
+    networks:
+      - wazuh-network
+    depends_on:
+      - wazuh-indexer
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:55000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Wazuh Indexer - Security Data Storage
+  wazuh-indexer:
+    image: wazuh/wazuh-indexer:4.7.0
+    hostname: wazuh-indexer
+    restart: unless-stopped
+    ports:
+      - "9200:9200"
+    environment:
+      - "discovery.type=single-node"
+      - "cluster.name=wazuh-cluster"
+      - bootstrap.memory_lock=true
+      - "OPENSEARCH_JAVA_OPTS=-Xms2g -Xmx2g"
+      - INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecurePassword123!}
+      - path.data=/var/lib/wazuh-indexer
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - wazuh-indexer-data:/var/lib/wazuh-indexer
+      - ./certs:/usr/share/wazuh-indexer/config/certs:ro
+    networks:
+      - wazuh-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -k -u admin:${WAZUH_INDEXER_PASSWORD:-SecurePassword123!} https://localhost:9200/_cluster/health?pretty || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Wazuh Dashboard - Security UI
+  wazuh-dashboard:
+    image: wazuh/wazuh-dashboard:4.7.0
+    hostname: wazuh-dashboard
+    restart: unless-stopped
+    ports:
+      - "5601:5601"
+    environment:
+      - INDEXER_URL=https://wazuh-indexer:9200
+      - INDEXER_USERNAME=admin
+      - INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecurePassword123!}
+      - WAZUH_API_URL=https://wazuh-manager
+      - DASHBOARD_USERNAME=admin
+      - DASHBOARD_PASSWORD=${WAZUH_DASHBOARD_PASSWORD:-Dashboard123!}
+      - SERVER_SSL_ENABLED=true
+      - SERVER_SSL_CERTIFICATE=/usr/share/wazuh-dashboard/config/certs/dashboard.pem
+      - SERVER_SSL_KEY=/usr/share/wazuh-dashboard/config/certs/dashboard-key.pem
+      - OPENSEARCH_SSL_VERIFICATIONMODE=certificate
+    volumes:
+      - ./certs:/usr/share/wazuh-dashboard/config/certs:ro
+      - wazuh-dashboard-config:/usr/share/wazuh-dashboard/config
+      - wazuh-dashboard-data:/usr/share/wazuh-dashboard/data
+    networks:
+      - wazuh-network
+    depends_on:
+      - wazuh-indexer
+      - wazuh-manager
+    healthcheck:
+      test: ["CMD", "curl", "-f", "-k", "https://localhost:5601/api/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Filebeat - Log Shipper
+  filebeat:
+    image: elastic/filebeat:8.11.0
+    hostname: filebeat
+    restart: unless-stopped
+    user: root
+    environment:
+      - ELASTICSEARCH_HOSTS=["wazuh-indexer:9200"]
+      - ELASTICSEARCH_USERNAME=admin
+      - ELASTICSEARCH_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecurePassword123!}
+    volumes:
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - filebeat-data:/usr/share/filebeat/data
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/log:/var/log:ro
+      # Application logs
+      - ../../apps/api/logs:/var/log/api:ro
+      - ../../apps/web/.next/trace:/var/log/web:ro
+      - ../../apps/ai-services/logs:/var/log/ai-services:ro
+    networks:
+      - wazuh-network
+    depends_on:
+      - wazuh-indexer
+    command: filebeat -e -strict.perms=false
+
+  # Fail2Ban - Intrusion Prevention
+  fail2ban:
+    build:
+      context: ./fail2ban
+      dockerfile: Dockerfile
+    hostname: fail2ban
+    restart: unless-stopped
+    privileged: true
+    network_mode: host
+    volumes:
+      - ./fail2ban/jail.local:/etc/fail2ban/jail.local:ro
+      - ./fail2ban/filter.d:/etc/fail2ban/filter.d:ro
+      - ./fail2ban/action.d:/etc/fail2ban/action.d:ro
+      - /var/log:/var/log:ro
+      - fail2ban-data:/var/lib/fail2ban
+    environment:
+      - FAIL2BAN_LOG_LEVEL=INFO
+      - FAIL2BAN_SOCKET=/var/run/fail2ban/fail2ban.sock
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+
+  # Security Alert Manager
+  alertmanager:
+    image: prom/alertmanager:v0.26.0
+    hostname: alertmanager
+    restart: unless-stopped
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alerts/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+      - '--log.level=info'
+    networks:
+      - wazuh-network
+
+  # OSSEC HIDS Agent for Host Monitoring
+  ossec-agent:
+    image: wazuh/wazuh-agent:4.7.0
+    hostname: ossec-agent
+    restart: unless-stopped
+    environment:
+      - WAZUH_MANAGER=wazuh-manager
+      - WAZUH_AGENT_NAME=docker-host
+      - WAZUH_AGENT_GROUP=docker,web,linux
+    volumes:
+      - /:/rootfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./wazuh/agent.conf:/var/ossec/etc/ossec.conf:ro
+    networks:
+      - wazuh-network
+    depends_on:
+      - wazuh-manager
+    privileged: true
+
+volumes:
+  wazuh-manager-data:
+  wazuh-manager-etc:
+  wazuh-manager-logs:
+  wazuh-manager-queue:
+  wazuh-manager-var-multigroups:
+  wazuh-manager-integrations:
+  wazuh-manager-active-response:
+  wazuh-manager-agentless:
+  wazuh-manager-wodles:
+  wazuh-indexer-data:
+  wazuh-dashboard-config:
+  wazuh-dashboard-data:
+  filebeat-etc:
+  filebeat-var:
+  filebeat-data:
+  fail2ban-data:
+  alertmanager-data:
+
+networks:
+  wazuh-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

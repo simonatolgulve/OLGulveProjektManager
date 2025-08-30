@@ -1,0 +1,279 @@
+name: CDN Deployment Pipeline
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+    types: [opened, synchronize, reopened, closed]
+
+env:
+  NODE_VERSION: '18.x'
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CDN_URL: ${{ secrets.CDN_URL }}
+
+jobs:
+  # Asset optimization and testing
+  optimize-assets:
+    name: Optimize Assets
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          
+      - name: Install dependencies
+        run: |
+          npm ci
+          cd apps/web && npm ci
+          
+      - name: Install optimization dependencies
+        run: |
+          npm install -g sharp terser clean-css-cli imagemin-cli
+          
+      - name: Optimize assets (dry run)
+        run: |
+          node scripts/cdn-deploy.js optimize-only
+          
+      - name: Upload optimization report
+        uses: actions/upload-artifact@v3
+        with:
+          name: optimization-report-${{ github.sha }}
+          path: dist/cdn/deployment-report.json
+          retention-days: 30
+          
+      - name: Comment PR with optimization results
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const fs = require('fs');
+            const reportPath = 'dist/cdn/deployment-report.json';
+            
+            if (!fs.existsSync(reportPath)) {
+              console.log('No optimization report found');
+              return;
+            }
+            
+            const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+            const savingsMB = (report.statistics.totalSavings / 1024 / 1024).toFixed(2);
+            
+            const comment = `## 🎨 Asset Optimization Report
+            
+            **Files optimized:** ${report.statistics.filesOptimized}
+            **Total savings:** ${savingsMB} MB
+            **Processing time:** ${report.deploymentTime}
+            
+            ${report.statistics.errors.length > 0 ? 
+              `⚠️ **Warnings:** ${report.statistics.errors.length}\n${report.statistics.errors.map(e => `- ${e}`).join('\n')}` : 
+              '✅ **All optimizations completed successfully**'
+            }
+            
+            > This is a preview of the optimizations that will be applied when merged to main.
+            `;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+  # Production deployment
+  deploy-production:
+    name: Deploy to Production CDN
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    environment: production
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          
+      - name: Install dependencies
+        run: |
+          npm ci
+          cd apps/web && npm ci
+          
+      - name: Install optimization dependencies
+        run: |
+          npm install -g sharp terser clean-css-cli imagemin-cli
+          
+      - name: Set build ID
+        run: echo "BUILD_ID=build-$(date +%Y%m%d)-${GITHUB_SHA:0:8}" >> $GITHUB_ENV
+        
+      - name: Deploy to CDN
+        run: |
+          NODE_ENV=production node scripts/cdn-deploy.js deploy
+          
+      - name: Run Lighthouse Performance Audit
+        uses: treosh/lighthouse-ci-action@v9
+        with:
+          configPath: './lighthouse.config.js'
+          uploadArtifacts: true
+          temporaryPublicStorage: true
+          
+      - name: Upload deployment artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: deployment-artifacts-${{ github.sha }}
+          path: |
+            dist/cdn/deployment-report.json
+            dist/cdn/manifest.json
+            lhci_reports/
+          retention-days: 90
+          
+      - name: Check performance metrics
+        run: |
+          node -e "
+          const fs = require('fs');
+          const report = JSON.parse(fs.readFileSync('dist/cdn/deployment-report.json', 'utf8'));
+          
+          if (report.cdnMetrics) {
+            const cacheHitRate = report.cdnMetrics.cacheHitRate * 100;
+            const responseTime = report.cdnMetrics.responseTime;
+            
+            console.log(\`Cache Hit Rate: \${cacheHitRate.toFixed(1)}%\`);
+            console.log(\`Response Time: \${responseTime}ms\`);
+            
+            if (cacheHitRate < 80) {
+              console.error('⚠️ Cache hit rate is below 80%');
+              process.exit(1);
+            }
+            
+            if (responseTime > 500) {
+              console.error('⚠️ Response time is above 500ms');
+              process.exit(1);
+            }
+            
+            console.log('✅ Performance metrics are within acceptable ranges');
+          }
+          "
+          
+      - name: Create deployment status
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const fs = require('fs');
+            const report = JSON.parse(fs.readFileSync('dist/cdn/deployment-report.json', 'utf8'));
+            
+            const body = `## 🚀 CDN Deployment Successful
+            
+            **Build ID:** ${report.buildId}
+            **Environment:** ${report.environment}
+            **Deployment time:** ${report.deploymentTime}
+            
+            ### 📊 Statistics
+            - **Files optimized:** ${report.statistics.filesOptimized}
+            - **Total savings:** ${(report.statistics.totalSavings / 1024 / 1024).toFixed(2)} MB
+            - **Uploaded assets:** ${report.statistics.uploadedAssets}
+            - **Cache invalidations:** ${report.statistics.cacheInvalidations}
+            
+            ${report.cdnMetrics ? `### 🌐 CDN Performance
+            - **Cache hit rate:** ${(report.cdnMetrics.cacheHitRate * 100).toFixed(1)}%
+            - **Average response time:** ${report.cdnMetrics.responseTime}ms` : ''}
+            
+            ${report.statistics.errors.length > 0 ? 
+              `### ⚠️ Warnings
+              ${report.statistics.errors.map(e => `- ${e}`).join('\n')}` : 
+              '✅ **Deployment completed without errors**'
+            }
+            
+            🔗 **CDN URL:** ${process.env.CDN_URL}
+            `;
+            
+            github.rest.repos.createCommitComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: context.sha,
+              body: body
+            });
+
+  # Cleanup old deployments
+  cleanup-old-deployments:
+    name: Cleanup Old Deployments
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    needs: deploy-production
+    
+    steps:
+      - name: Cleanup old artifacts
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const cutoffDate = new Date();
+            cutoffDate.setDate(cutoffDate.getDate() - 30); // Keep 30 days
+            
+            const artifacts = await github.rest.actions.listArtifactsForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 100
+            });
+            
+            const oldArtifacts = artifacts.data.artifacts.filter(artifact => {
+              const createdAt = new Date(artifact.created_at);
+              return createdAt < cutoffDate && 
+                     (artifact.name.includes('optimization-report') || 
+                      artifact.name.includes('deployment-artifacts'));
+            });
+            
+            console.log(`Found ${oldArtifacts.length} old artifacts to cleanup`);
+            
+            for (const artifact of oldArtifacts) {
+              try {
+                await github.rest.actions.deleteArtifact({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  artifact_id: artifact.id
+                });
+                console.log(`Deleted artifact: ${artifact.name}`);
+              } catch (error) {
+                console.warn(`Failed to delete artifact ${artifact.name}:`, error.message);
+              }
+            }
+
+  # Performance monitoring
+  performance-monitoring:
+    name: Performance Monitoring
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    needs: deploy-production
+    
+    steps:
+      - name: Wait for CDN propagation
+        run: sleep 120 # Wait 2 minutes for CDN to propagate
+        
+      - name: Run WebPageTest
+        uses: WebPageTest/github-action@v1
+        with:
+          apikey: ${{ secrets.WEBPAGETEST_API_KEY }}
+          urls: |
+            https://olgulve.com
+            https://olgulve.com/dashboard
+            https://olgulve.com/dashboard/estimation
+          runs: 3
+          location: 'Dulles:Chrome'
+          
+      - name: Check Core Web Vitals
+        run: |
+          # This would integrate with WebPageTest or Lighthouse CI
+          # to ensure Core Web Vitals meet targets:
+          # - LCP < 2.5s
+          # - FID < 100ms  
+          # - CLS < 0.1
+          echo "Performance monitoring completed"

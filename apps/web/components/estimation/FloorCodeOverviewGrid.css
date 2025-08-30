@@ -1,0 +1,492 @@
+/* Danish Spreadsheet-Style Floor Code Grid */
+.floor-code-overview-grid {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: #f5f5f5;
+  padding: 10px;
+  min-height: 100vh;
+}
+
+/* Header Section */
+.grid-header-section {
+  background: white;
+  border: 1px solid #d4d4d4;
+  padding: 12px;
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.grid-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #2c3e50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.grid-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-action {
+  padding: 6px 12px;
+  border: 1px solid #d4d4d4;
+  background: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  transition: all 0.2s;
+}
+
+.btn-action:hover {
+  background: #f0f0f0;
+  border-color: #0066cc;
+}
+
+.btn-action.primary {
+  background: #0066cc;
+  color: white;
+  border-color: #0066cc;
+}
+
+.btn-action.primary:hover {
+  background: #0052a3;
+}
+
+/* Excel-like Grid Table */
+.excel-grid-container {
+  background: white;
+  border: 2px solid #a6a6a6;
+  overflow: auto;
+  max-height: calc(100vh - 200px);
+  position: relative;
+}
+
+.excel-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.excel-grid thead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.excel-grid th {
+  background: linear-gradient(to bottom, #e3e3e3, #d0d0d0);
+  border: 1px solid #a6a6a6;
+  padding: 6px 8px;
+  text-align: left;
+  font-weight: 600;
+  color: #333;
+  white-space: nowrap;
+}
+
+.excel-grid th.number-header {
+  text-align: right;
+}
+
+/* Row Styling */
+.excel-grid tbody tr {
+  border-bottom: 1px solid #d4d4d4;
+}
+
+.excel-grid tbody tr:hover {
+  background: #e8f4ff;
+}
+
+.excel-grid tbody tr.category-row {
+  background: #fff700;
+  font-weight: bold;
+}
+
+.excel-grid tbody tr.selected-row {
+  background: #cce5ff;
+}
+
+.excel-grid td {
+  border: 1px solid #d4d4d4;
+  padding: 4px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Cell Types */
+.cell-code {
+  font-weight: 600;
+  color: #0066cc;
+  cursor: pointer;
+}
+
+.cell-code:hover {
+  text-decoration: underline;
+}
+
+.cell-number {
+  text-align: right;
+  font-family: 'Courier New', monospace;
+}
+
+.cell-currency {
+  text-align: right;
+  font-family: 'Courier New', monospace;
+  color: #006600;
+}
+
+.cell-currency.negative {
+  color: #cc0000;
+}
+
+.cell-status {
+  text-align: center;
+  font-weight: 600;
+}
+
+/* Status Colors */
+.status-active {
+  background: #28a745;
+  color: white;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.status-draft {
+  background: #ffc107;
+  color: #333;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.status-complete {
+  background: #17a2b8;
+  color: white;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+/* Color-coded cells matching screenshots */
+.cell-material {
+  background: #e6f3ff;
+}
+
+.cell-labor {
+  background: #fff0e6;
+}
+
+.cell-total {
+  background: #e6ffe6;
+  font-weight: bold;
+}
+
+.cell-vat {
+  background: #ffe6e6;
+}
+
+/* Layer Visualization Section */
+.layer-detail-section {
+  background: white;
+  border: 1px solid #d4d4d4;
+  padding: 10px;
+  margin-top: 10px;
+  display: none;
+}
+
+.layer-detail-section.active {
+  display: block;
+}
+
+.layer-visual-container {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.layer-diagram {
+  flex: 0 0 200px;
+  border: 2px solid #333;
+  background: white;
+  padding: 0;
+  position: relative;
+}
+
+.layer-stack {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.layer-item {
+  padding: 8px;
+  border-top: 1px solid #666;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: white;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+  position: relative;
+}
+
+/* Layer colors from screenshots */
+.layer-primer { background: #cc3333; }
+.layer-membrane { background: #3366cc; }
+.layer-screed { background: #66cc66; }
+.layer-adhesive { background: #ffcc33; }
+.layer-topcoat { background: #cc66cc; }
+.layer-finish { background: #66cccc; }
+
+.layer-thickness {
+  position: absolute;
+  right: 5px;
+  font-size: 10px;
+  opacity: 0.9;
+}
+
+/* Component Details Table */
+.component-details {
+  flex: 1;
+}
+
+.component-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.component-table th {
+  background: #4a86e8;
+  color: white;
+  padding: 6px;
+  text-align: left;
+  border: 1px solid #3366cc;
+}
+
+.component-table td {
+  padding: 6px;
+  border: 1px solid #d4d4d4;
+}
+
+.component-table tr:nth-child(even) {
+  background: #f9f9f9;
+}
+
+/* Summary Footer */
+.grid-summary {
+  background: white;
+  border: 2px solid #a6a6a6;
+  border-top: none;
+  padding: 10px;
+}
+
+.summary-row {
+  display: flex;
+  gap: 15px;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-radius: 4px;
+  min-width: 120px;
+}
+
+.summary-label {
+  font-size: 11px;
+  color: #666;
+  margin-bottom: 4px;
+}
+
+.summary-value {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+/* Summary color boxes matching screenshots */
+.summary-box-yellow {
+  background: #fff700;
+  border: 1px solid #cccc00;
+  color: #333;
+}
+
+.summary-box-blue {
+  background: #4a86e8;
+  color: white;
+}
+
+.summary-box-green {
+  background: #34a853;
+  color: white;
+}
+
+.summary-box-orange {
+  background: #ff9800;
+  color: white;
+}
+
+/* Template Dropdown */
+.template-selector {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.template-dropdown {
+  padding: 6px 10px;
+  border: 1px solid #d4d4d4;
+  background: white;
+  font-size: 13px;
+  min-width: 200px;
+}
+
+/* Bulk Operations */
+.bulk-actions {
+  background: #f0f0f0;
+  padding: 8px;
+  border: 1px solid #d4d4d4;
+  display: none;
+  gap: 10px;
+  align-items: center;
+}
+
+.bulk-actions.active {
+  display: flex;
+}
+
+.selected-count {
+  font-weight: 600;
+  color: #0066cc;
+}
+
+/* Search and Filter */
+.search-filter-bar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  background: white;
+  padding: 10px;
+  border: 1px solid #d4d4d4;
+}
+
+.search-input {
+  flex: 1;
+  padding: 6px 10px;
+  border: 1px solid #d4d4d4;
+  font-size: 13px;
+}
+
+.filter-dropdown {
+  padding: 6px 10px;
+  border: 1px solid #d4d4d4;
+  background: white;
+  font-size: 13px;
+  min-width: 150px;
+}
+
+/* Quick Navigation */
+.quick-nav {
+  position: fixed;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: white;
+  border: 2px solid #333;
+  border-radius: 4px;
+  padding: 5px;
+  z-index: 100;
+}
+
+.quick-nav-btn {
+  display: block;
+  width: 30px;
+  height: 30px;
+  text-align: center;
+  line-height: 30px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.quick-nav-btn:hover {
+  background: #e8f4ff;
+}
+
+.quick-nav-btn.active {
+  background: #0066cc;
+  color: white;
+}
+
+/* Mobile/Tablet Optimization */
+@media (max-width: 1024px) {
+  .excel-grid {
+    font-size: 11px;
+  }
+  
+  .grid-header-section {
+    flex-direction: column;
+    gap: 10px;
+  }
+  
+  .summary-row {
+    flex-wrap: wrap;
+  }
+  
+  .quick-nav {
+    display: none;
+  }
+}
+
+/* Loading State */
+.grid-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 40px;
+  color: #666;
+}
+
+.spinner {
+  border: 3px solid #f3f3f3;
+  border-top: 3px solid #0066cc;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Print Styles */
+@media print {
+  .grid-actions,
+  .search-filter-bar,
+  .bulk-actions,
+  .quick-nav {
+    display: none !important;
+  }
+  
+  .excel-grid-container {
+    max-height: none;
+    border: 1px solid #000;
+  }
+  
+  .excel-grid {
+    font-size: 10px;
+  }
+}

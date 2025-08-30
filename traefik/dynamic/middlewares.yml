@@ -1,0 +1,141 @@
+# Traefik Dynamic Middleware Configuration
+# This file contains reusable middleware definitions for:
+# - Security headers
+# - Rate limiting
+# - CORS handling
+# - Authentication
+
+http:
+  middlewares:
+    # Global security headers
+    secure-headers:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - OPTIONS  
+          - PUT
+          - POST
+          - DELETE
+          - PATCH
+        accessControlAllowOriginListRegex:
+          - "https://(.*\\.)?olgulve\\.no"
+          - "https?://localhost(:\\d+)?"
+        accessControlAllowCredentials: true
+        accessControlAllowHeaders:
+          - "*"
+        accessControlMaxAge: 100
+        addVaryHeader: true
+        frameDeny: true
+        sslRedirect: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: true
+        stsIncludeSubdomains: true
+        stsSeconds: 31536000
+        stsPreload: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        permissionsPolicy: "geolocation=(), microphone=(), camera=()"
+        customRequestHeaders:
+          X-Request-ID: "%{+X-Request-Id}"
+        customResponseHeaders:
+          X-Content-Type-Options: "nosniff"
+          X-Frame-Options: "DENY"
+          X-XSS-Protection: "1; mode=block"
+
+    # Development CORS (more permissive)
+    dev-cors:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - OPTIONS
+          - PUT
+          - POST
+          - DELETE
+          - PATCH
+        accessControlAllowOriginList:
+          - "http://localhost:3000"
+          - "http://localhost:3001"
+          - "http://localhost:3333"
+          - "http://localhost:8000"
+        accessControlAllowCredentials: true
+        accessControlAllowHeaders:
+          - "*"
+
+    # Rate limiting - general
+    rate-limit-general:
+      rateLimit:
+        burst: 100
+        average: 50
+        period: "60s"
+        
+    # Rate limiting - strict (for auth endpoints)
+    rate-limit-strict:
+      rateLimit:
+        burst: 5
+        average: 2
+        period: "60s"
+
+    # Rate limiting - API
+    rate-limit-api:
+      rateLimit:
+        burst: 200
+        average: 100
+        period: "60s"
+
+    # Compress responses
+    compression:
+      compress: {}
+
+    # Strip path prefix for API routing
+    strip-api-prefix:
+      stripPrefix:
+        prefixes:
+          - "/api"
+
+    # Strip path prefix for AI routing  
+    strip-ai-prefix:
+      stripPrefix:
+        prefixes:
+          - "/ai"
+
+    # Basic auth for monitoring/admin endpoints
+    admin-auth:
+      basicAuth:
+        users:
+          - "admin:$2y$10$Xl0pWPu4NGCjzC5G4.5uMOOQqpKUQ9YnIhKS5LLrZ5uXf8YrEfm."
+
+    # IP whitelist for internal services
+    internal-only:
+      ipWhiteList:
+        sourceRange:
+          - "127.0.0.1/32"
+          - "10.0.0.0/8"
+          - "172.16.0.0/12"
+          - "192.168.0.0/16"
+
+    # Redirect HTTP to HTTPS
+    https-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+    # Add Request ID for tracing
+    add-request-id:
+      headers:
+        customRequestHeaders:
+          X-Request-ID: "%{+X-Request-Id}"
+
+  # Circuit breaker for failing services
+  middlewares:
+    circuit-breaker:
+      circuitBreaker:
+        expression: "NetworkErrorRatio() > 0.3 || ResponseCodeRatio(500, 600, 0, 600) > 0.3"
+        checkPeriod: "10s"
+        fallbackDuration: "30s"
+        recoveryDuration: "30s"
+
+    # Retry failed requests
+    retry-requests:
+      retry:
+        attempts: 3
+        initialInterval: "100ms"

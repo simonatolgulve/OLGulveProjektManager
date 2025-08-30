@@ -1,0 +1,649 @@
+---
+# OLGulve Production Kubernetes Deployment
+# Namespace Configuration
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: olgulve-production
+  labels:
+    env: production
+    app: olgulve
+    istio-injection: enabled
+
+---
+# ConfigMap for Application Configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: olgulve-config
+  namespace: olgulve-production
+data:
+  NODE_ENV: "production"
+  APP_ENV: "production"
+  API_PORT: "3333"
+  WEB_PORT: "3000"
+  AI_SERVICE_PORT: "8000"
+  LOG_LEVEL: "info"
+  LOG_FORMAT: "json"
+  ENABLE_METRICS: "true"
+  ENABLE_TRACING: "true"
+  CACHE_TTL_DEFAULT: "3600"
+  RATE_LIMIT_WINDOW_MS: "60000"
+  RATE_LIMIT_MAX_REQUESTS: "100"
+
+---
+# Secret for Sensitive Data (referenced from Vault)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: olgulve-secrets
+  namespace: olgulve-production
+  annotations:
+    vault.hashicorp.com/agent-inject: "true"
+    vault.hashicorp.com/role: "olgulve-production"
+    vault.hashicorp.com/agent-inject-secret-database: "kv-v2/production/database"
+    vault.hashicorp.com/agent-inject-secret-jwt: "kv-v2/production/jwt"
+    vault.hashicorp.com/agent-inject-secret-redis: "kv-v2/production/redis"
+type: Opaque
+
+---
+# API Service Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: olgulve-api
+  namespace: olgulve-production
+  labels:
+    app: olgulve-api
+    version: v1
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: olgulve-api
+  template:
+    metadata:
+      labels:
+        app: olgulve-api
+        version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: olgulve-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      initContainers:
+      - name: wait-for-db
+        image: busybox:1.35
+        command: ['sh', '-c', 'until nc -z postgres-service 5432; do echo waiting for db; sleep 2; done;']
+      - name: run-migrations
+        image: ghcr.io/olgulve/olgulveprojektmanager-api:latest
+        command: ['npx', 'prisma', 'migrate', 'deploy']
+        envFrom:
+        - configMapRef:
+            name: olgulve-config
+        - secretRef:
+            name: olgulve-secrets
+      containers:
+      - name: api
+        image: ghcr.io/olgulve/olgulveprojektmanager-api:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3333
+          name: http
+          protocol: TCP
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        envFrom:
+        - configMapRef:
+            name: olgulve-config
+        - secretRef:
+            name: olgulve-secrets
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 3333
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 3333
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /health/startup
+            port: 3333
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 5
+          failureThreshold: 30
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: cache
+          mountPath: /app/.cache
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: cache
+        emptyDir: {}
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app: olgulve-api
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - olgulve-api
+              topologyKey: kubernetes.io/hostname
+
+---
+# API Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: olgulve-api-service
+  namespace: olgulve-production
+  labels:
+    app: olgulve-api
+spec:
+  type: ClusterIP
+  selector:
+    app: olgulve-api
+  ports:
+  - port: 3333
+    targetPort: 3333
+    name: http
+  - port: 9090
+    targetPort: 9090
+    name: metrics
+
+---
+# Web Application Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: olgulve-web
+  namespace: olgulve-production
+  labels:
+    app: olgulve-web
+    version: v1
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: olgulve-web
+  template:
+    metadata:
+      labels:
+        app: olgulve-web
+        version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: olgulve-web
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: web
+        image: ghcr.io/olgulve/olgulveprojektmanager-web:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 3000
+          name: http
+          protocol: TCP
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        envFrom:
+        - configMapRef:
+            name: olgulve-config
+        - secretRef:
+            name: olgulve-secrets
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "2000m"
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
+        - name: nextjs-cache
+          mountPath: /app/.next/cache
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: nextjs-cache
+        emptyDir: {}
+      - name: tmp
+        emptyDir: {}
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app: olgulve-web
+
+---
+# Web Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: olgulve-web-service
+  namespace: olgulve-production
+  labels:
+    app: olgulve-web
+spec:
+  type: ClusterIP
+  selector:
+    app: olgulve-web
+  ports:
+  - port: 3000
+    targetPort: 3000
+    name: http
+  - port: 9090
+    targetPort: 9090
+    name: metrics
+
+---
+# AI Service Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: olgulve-ai-service
+  namespace: olgulve-production
+  labels:
+    app: olgulve-ai-service
+    version: v1
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: olgulve-ai-service
+  template:
+    metadata:
+      labels:
+        app: olgulve-ai-service
+        version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: olgulve-ai-service
+      nodeSelector:
+        role: gpu
+      tolerations:
+      - key: nvidia.com/gpu
+        operator: Equal
+        value: "true"
+        effect: NoSchedule
+      containers:
+      - name: ai-service
+        image: ghcr.io/olgulve/olgulveprojektmanager-ai-services:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8000
+          name: http
+          protocol: TCP
+        - containerPort: 9090
+          name: metrics
+          protocol: TCP
+        envFrom:
+        - configMapRef:
+            name: olgulve-config
+        - secretRef:
+            name: olgulve-secrets
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "1000m"
+            nvidia.com/gpu: 1
+          limits:
+            memory: "4Gi"
+            cpu: "4000m"
+            nvidia.com/gpu: 1
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 10
+          failureThreshold: 3
+        volumeMounts:
+        - name: models-cache
+          mountPath: /app/models
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: models-cache
+        persistentVolumeClaim:
+          claimName: ai-models-pvc
+      - name: tmp
+        emptyDir: {}
+
+---
+# AI Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: olgulve-ai-service
+  namespace: olgulve-production
+  labels:
+    app: olgulve-ai-service
+spec:
+  type: ClusterIP
+  selector:
+    app: olgulve-ai-service
+  ports:
+  - port: 8000
+    targetPort: 8000
+    name: http
+  - port: 9090
+    targetPort: 9090
+    name: metrics
+
+---
+# PersistentVolumeClaim for AI Models
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ai-models-pvc
+  namespace: olgulve-production
+spec:
+  accessModes:
+  - ReadWriteMany
+  storageClassName: fast-ssd
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+# Horizontal Pod Autoscaler for API
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: olgulve-api-hpa
+  namespace: olgulve-production
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: olgulve-api
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 50
+        periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 30
+
+---
+# Horizontal Pod Autoscaler for Web
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: olgulve-web-hpa
+  namespace: olgulve-production
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: olgulve-web
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+
+---
+# Ingress Configuration
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: olgulve-ingress
+  namespace: olgulve-production
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://app.olgulve.no"
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+    nginx.ingress.kubernetes.io/limit-connections: "20"
+spec:
+  tls:
+  - hosts:
+    - app.olgulve.no
+    - api.olgulve.no
+    secretName: olgulve-tls
+  rules:
+  - host: app.olgulve.no
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: olgulve-web-service
+            port:
+              number: 3000
+  - host: api.olgulve.no
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: olgulve-api-service
+            port:
+              number: 3333
+
+---
+# ServiceAccount for API
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: olgulve-api
+  namespace: olgulve-production
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/olgulve-api-role
+
+---
+# ServiceAccount for Web
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: olgulve-web
+  namespace: olgulve-production
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/olgulve-web-role
+
+---
+# ServiceAccount for AI Service
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: olgulve-ai-service
+  namespace: olgulve-production
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/olgulve-ai-service-role
+
+---
+# NetworkPolicy for namespace isolation
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: olgulve-network-policy
+  namespace: olgulve-production
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: olgulve-production
+    - namespaceSelector:
+        matchLabels:
+          name: ingress-nginx
+    - namespaceSelector:
+        matchLabels:
+          name: prometheus
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          name: olgulve-production
+  - to:
+    - namespaceSelector: {}
+    ports:
+    - protocol: TCP
+      port: 53
+    - protocol: UDP
+      port: 53
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 169.254.169.254/32
+
+---
+# PodDisruptionBudget for API
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: olgulve-api-pdb
+  namespace: olgulve-production
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: olgulve-api
+
+---
+# PodDisruptionBudget for Web
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: olgulve-web-pdb
+  namespace: olgulve-production
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: olgulve-web

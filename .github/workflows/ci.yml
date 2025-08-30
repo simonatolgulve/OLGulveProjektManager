@@ -1,0 +1,476 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: '20.x'
+  PYTHON_VERSION: '3.11'
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/olgulve_test
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository_owner }}/olgulveprojektmanager
+
+jobs:
+  lint-and-typecheck:
+    runs-on: ubuntu-latest
+    name: Lint and Type Check
+    
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Run ESLint
+        run: npx nx run-many --target=lint --all
+      
+      - name: Run TypeScript type checking
+        run: npx tsc -p tsconfig.base.json --noEmit
+
+  lint-python:
+    runs-on: ubuntu-latest
+    name: Lint Python Code
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/ai-services/requirements.txt
+          pip install mypy pylint black
+      
+      - name: Run Python linting
+        run: |
+          # Run Black for formatting check (non-blocking)
+          black --check apps/ai-services/src/ || echo "Black formatting issues found (non-blocking)"
+          # Run pylint for code quality (blocking)
+          pylint apps/ai-services/src/
+          # Run mypy for type checking (blocking)
+          mypy apps/ai-services/src/
+
+  test-api:
+    runs-on: ubuntu-latest
+    name: Test API
+    
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: olgulve_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Generate Prisma Client
+        run: npx prisma generate
+        working-directory: ./apps/api
+      
+      - name: Run database migrations
+        run: npx prisma migrate deploy
+        working-directory: ./apps/api
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+      
+      - name: Run API tests
+        run: npx nx test api --coverage
+        env:
+          NODE_ENV: test
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          JWT_SECRET: test-jwt-secret
+      
+      - name: Upload API coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-coverage
+          path: coverage/apps/api
+          retention-days: 7
+
+  test-frontend:
+    runs-on: ubuntu-latest
+    name: Test Frontend
+    
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Run comprehensive frontend tests
+        run: cd apps/web && npm run test:ci
+        env:
+          NODE_ENV: test
+          CI: true
+      
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-results
+          path: apps/web/test-results/
+          retention-days: 7
+      
+      - name: Upload Frontend coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-coverage
+          path: coverage/apps/web
+          retention-days: 7
+
+  build:
+    runs-on: ubuntu-latest
+    name: Build Applications
+    needs: [lint-and-typecheck, test-api, test-frontend]
+    
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Build API
+        run: npx nx build api --configuration=production
+      
+      - name: Build Frontend
+        run: npx nx build web --configuration=production
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:3333
+      
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          path: |
+            dist/apps/api
+            dist/apps/web/.next
+          retention-days: 7
+
+  e2e-tests:
+    runs-on: ubuntu-latest
+    name: E2E Tests with Playwright
+    needs: [build]
+    env:
+      NEXTAUTH_SECRET: test-secret
+      NEXTAUTH_URL: http://localhost:3000
+    
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: olgulve_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Install Playwright Browsers
+        run: npx playwright install --with-deps
+      
+      - name: Generate Prisma Client
+        run: npx prisma generate
+        working-directory: ./apps/api
+      
+      - name: Run database migrations
+        run: npx prisma migrate deploy
+        working-directory: ./apps/api
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+      
+      - name: Build and start API server
+        run: |
+          npx nx build api
+          nohup node dist/apps/api/main.js &
+          # Wait for API to be ready
+          for i in {1..30}; do
+            if curl -f http://localhost:3333/health 2>/dev/null; then
+              echo "API server is ready!"
+              break
+            fi
+            echo "Waiting for API... attempt $i/30"
+            sleep 2
+          done
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          PORT: 3333
+      
+      - name: Build and start Web server
+        run: |
+          npx nx build web --configuration=production
+          # Start the Next.js production server correctly
+          nohup node dist/apps/web/.next/standalone/apps/web/server.js &
+          # Wait and retry for server to be ready
+          for i in {1..30}; do
+            if curl -f http://localhost:3000/api/health 2>/dev/null; then
+              echo "Web server is ready!"
+              break
+            fi
+            echo "Waiting for web server... attempt $i/30"
+            sleep 2
+          done
+        env:
+          NEXTAUTH_SECRET: ${{ env.NEXTAUTH_SECRET }}
+          NEXTAUTH_URL: ${{ env.NEXTAUTH_URL }}
+          NEXT_PUBLIC_API_URL: http://localhost:3333
+          PORT: 3000
+      
+      - name: Verify services are running
+        run: |
+          curl -f http://localhost:3333/health || exit 1
+          curl -f http://localhost:3000/api/health || exit 1
+      
+      - name: Run E2E tests
+        # Only run if e2e project exists
+        if: ${{ hashFiles('apps/web-e2e/**') != '' }}
+        run: npx nx e2e web-e2e
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          NEXTAUTH_SECRET: test-secret
+          NEXTAUTH_URL: http://localhost:3000
+      
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  docker-build:
+    runs-on: ubuntu-latest
+    name: Build Docker Images
+    needs: [test-api, test-frontend]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    
+    permissions:
+      contents: read
+      packages: write
+    
+    strategy:
+      matrix:
+        include:
+          - app: api
+            dockerfile: ./apps/api/Dockerfile
+          - app: web
+            dockerfile: ./apps/web/Dockerfile
+          - app: ai-services
+            dockerfile: ./apps/ai-services/Dockerfile
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.app }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix={{branch}}-
+            type=sha
+            type=raw,value=${{ github.sha }}
+            type=raw,value=latest,enable={{is_default_branch}}
+      
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            NEXTAUTH_URL=${{ vars.NEXTAUTH_URL }}
+
+  database-migration:
+    runs-on: ubuntu-latest
+    name: Database Migration Check
+    needs: [docker-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: olgulve_migration_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Generate Prisma Client
+        run: npx prisma generate
+        working-directory: ./apps/api
+      
+      - name: Run migrations
+        run: npx prisma migrate deploy
+        working-directory: ./apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/olgulve_migration_test
+      
+      - name: Validate schema
+        run: npx prisma validate
+        working-directory: ./apps/api
+
+  coverage-report:
+    runs-on: ubuntu-latest
+    name: Coverage Report
+    needs: [test-api, test-frontend]
+    if: always()
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Download API coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: api-coverage
+          path: coverage/apps/api
+        continue-on-error: true
+      
+      - name: Download Frontend coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: web-coverage
+          path: coverage/apps/web
+        continue-on-error: true
+      
+      - name: Install jq
+        run: sudo apt-get update && sudo apt-get install -y jq
+        
+      - name: Generate coverage summary
+        run: |
+          echo "## Test Coverage Report" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ -f coverage/apps/api/coverage-summary.json ]; then
+            echo "### API Coverage" >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+            cat coverage/apps/api/coverage-summary.json | jq '.total' >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          fi
+          if [ -f coverage/apps/web/coverage-summary.json ]; then
+            echo "### Frontend Coverage" >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+            cat coverage/apps/web/coverage-summary.json | jq '.total' >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          fi
+        continue-on-error: true
+
+  deployment-ready:
+    runs-on: ubuntu-latest
+    name: Deployment Ready Notification
+    needs: [docker-build, database-migration, e2e-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+      - name: Deployment ready notification
+        run: |
+          echo "## ✅ Build and Test Pipeline Complete" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Branch:** ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Status:** Docker images built and ready for deployment" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Docker images have been successfully built and pushed to the registry." >> $GITHUB_STEP_SUMMARY
+          echo "Use the separate deploy.yml workflow for actual deployment to production." >> $GITHUB_STEP_SUMMARY

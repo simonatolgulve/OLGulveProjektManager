@@ -1,0 +1,191 @@
+# Recording rules for OLGulve Project Manager - Performance Metrics
+# These rules pre-calculate expensive queries for faster dashboard loading
+
+groups:
+  # Application Performance Recording Rules
+  - name: application_performance.rules
+    interval: 30s
+    rules:
+      # HTTP Request Rate (5min average)
+      - record: olgulve:http_request_rate_5m
+        expr: rate(http_requests_total[5m])
+        labels:
+          service: "api"
+          
+      # HTTP Request Duration 95th percentile
+      - record: olgulve:http_request_duration_p95
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m]))
+        labels:
+          service: "api"
+          
+      # Error Rate (percentage)
+      - record: olgulve:http_error_rate_5m
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) * 100
+        labels:
+          service: "api"
+
+  # Database Performance Recording Rules
+  - name: database_performance.rules
+    interval: 30s
+    rules:
+      # Database Connection Usage
+      - record: olgulve:db_connection_usage_percent
+        expr: pg_stat_database_numbackends / pg_settings_max_connections * 100
+        labels:
+          service: "postgres"
+          
+      # Database Query Rate
+      - record: olgulve:db_query_rate_5m
+        expr: rate(pg_stat_database_tup_fetched[5m])
+        labels:
+          service: "postgres"
+          
+      # Database Slow Queries
+      - record: olgulve:db_slow_queries_5m
+        expr: increase(pg_stat_database_deadlocks[5m])
+        labels:
+          service: "postgres"
+
+  # Redis Cluster Performance Recording Rules
+  - name: redis_cluster_performance.rules
+    interval: 15s
+    rules:
+      # Redis Cluster Memory Usage
+      - record: olgulve:redis_cluster_memory_usage_percent
+        expr: avg(redis_memory_used_bytes / redis_memory_max_bytes * 100) by (cluster, instance)
+        labels:
+          service: "redis-cluster"
+          
+      # Redis Cluster Ops Rate
+      - record: olgulve:redis_cluster_ops_rate_5m
+        expr: sum(rate(redis_commands_processed_total[5m])) by (cluster)
+        labels:
+          service: "redis-cluster"
+          
+      # Redis Cluster Hit Rate
+      - record: olgulve:redis_cluster_hit_rate_5m
+        expr: rate(redis_keyspace_hits_total[5m]) / (rate(redis_keyspace_hits_total[5m]) + rate(redis_keyspace_misses_total[5m])) * 100
+        labels:
+          service: "redis-cluster"
+          
+      # Redis Cluster Keys Per Node
+      - record: olgulve:redis_cluster_keys_per_node
+        expr: sum(redis_db_keys) by (instance, cluster)
+        labels:
+          service: "redis-cluster"
+
+  # Database Sharding Performance Recording Rules  
+  - name: database_sharding.rules
+    interval: 30s
+    rules:
+      # Shard Distribution Balance
+      - record: olgulve:shard_data_balance_ratio
+        expr: stddev(shard_row_count) / avg(shard_row_count)
+        labels:
+          service: "shard-monitor"
+          
+      # Cross-Shard Query Rate
+      - record: olgulve:cross_shard_query_rate_5m
+        expr: rate(shard_cross_queries_total[5m])
+        labels:
+          service: "shard-monitor"
+          
+      # Shard Response Time
+      - record: olgulve:shard_response_time_p95
+        expr: histogram_quantile(0.95, rate(shard_query_duration_seconds_bucket[5m])) by (shard_id)
+        labels:
+          service: "shard-monitor"
+
+  # System Resource Recording Rules
+  - name: system_resources.rules
+    interval: 30s
+    rules:
+      # CPU Usage by Service
+      - record: olgulve:cpu_usage_percent
+        expr: 100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+        labels:
+          resource: "cpu"
+          
+      # Memory Usage by Service
+      - record: olgulve:memory_usage_percent
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100
+        labels:
+          resource: "memory"
+          
+      # Disk Usage by Mount Point
+      - record: olgulve:disk_usage_percent
+        expr: (1 - (node_filesystem_avail_bytes{fstype!="tmpfs"} / node_filesystem_size_bytes{fstype!="tmpfs"})) * 100
+        labels:
+          resource: "disk"
+
+  # Business Metrics Recording Rules
+  - name: business_metrics.rules
+    interval: 60s
+    rules:
+      # Active Users (5min window)
+      - record: olgulve:active_users_5m
+        expr: count(increase(user_session_total[5m]) > 0)
+        labels:
+          metric_type: "business"
+          
+      # Document Processing Rate
+      - record: olgulve:document_processing_rate_5m
+        expr: rate(ai_documents_processed_total[5m])
+        labels:
+          metric_type: "business"
+          
+      # Estimation Accuracy
+      - record: olgulve:estimation_accuracy_5m
+        expr: avg(estimation_accuracy_score) by (model_version)
+        labels:
+          metric_type: "business"
+          
+      # Revenue Per Hour
+      - record: olgulve:revenue_per_hour
+        expr: rate(project_revenue_total[1h])
+        labels:
+          metric_type: "business"
+
+  # AI/ML Performance Recording Rules
+  - name: ai_performance.rules
+    interval: 30s
+    rules:
+      # AI Model Inference Time
+      - record: olgulve:ai_inference_time_p95
+        expr: histogram_quantile(0.95, rate(ai_model_inference_duration_seconds_bucket[5m])) by (model_name)
+        labels:
+          service: "ai-services"
+          
+      # AI Queue Length
+      - record: olgulve:ai_queue_length
+        expr: sum(rabbitmq_queue_messages{queue=~"ai.*"})
+        labels:
+          service: "ai-services"
+          
+      # AI Processing Success Rate
+      - record: olgulve:ai_success_rate_5m
+        expr: rate(ai_processing_success_total[5m]) / rate(ai_processing_total[5m]) * 100
+        labels:
+          service: "ai-services"
+
+  # Tenant Performance Recording Rules
+  - name: tenant_performance.rules
+    interval: 60s
+    rules:
+      # Requests per Tenant
+      - record: olgulve:tenant_request_rate_5m
+        expr: rate(http_requests_total[5m]) by (tenant_id)
+        labels:
+          metric_type: "tenant"
+          
+      # Storage per Tenant
+      - record: olgulve:tenant_storage_usage
+        expr: sum(document_storage_bytes) by (tenant_id)
+        labels:
+          metric_type: "tenant"
+          
+      # Active Projects per Tenant
+      - record: olgulve:tenant_active_projects
+        expr: count(project_status{status="active"}) by (tenant_id)
+        labels:
+          metric_type: "tenant"

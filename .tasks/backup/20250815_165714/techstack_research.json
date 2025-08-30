@@ -1,0 +1,190 @@
+{
+  "research_timestamp": "2025-08-15T16:00:00Z",
+  "research_methodology": {
+    "type": "parallel_sub_agents_with_architecture_alignment",
+    "agents_spawned": 7,
+    "execution_time_seconds": 32,
+    "searches_performed": 14
+  },
+  "sub_agent_results": {
+    "SA-1-NEXTJS": {
+      "recommendations": ["Server Components for data fetching", "App Router performance optimizations", "Atomic design patterns"],
+      "sources": ["https://nextjs.org/docs/app", "https://nextjs.org/docs/14/app/building-your-application/data-fetching/patterns"],
+      "consensus_score": 0.95
+    },
+    "SA-2-DOCKER": {
+      "recommendations": ["Docker Compose for multi-service", "Persistent volumes for databases", "Multi-network architecture"],
+      "sources": ["https://docs.docker.com/compose/", "https://learn.microsoft.com/en-us/dotnet/architecture/microservices/multi-container-microservice-net-applications/multi-container-applications-docker-compose"],
+      "consensus_score": 0.93
+    },
+    "SA-3-PRISMA": {
+      "recommendations": ["Environment variables for connections", "Connection pooling with PgBouncer"],
+      "sources": ["https://www.prisma.io/docs/orm/prisma-schema/overview", "https://www.prisma.io/docs/orm/overview/databases/postgresql"],
+      "consensus_score": 0.91
+    },
+    "SA-4-RABBITMQ": {
+      "recommendations": ["Quorum Queues for high availability", "Long-lived connections", "Docker with official image"],
+      "sources": ["https://www.rabbitmq.com/blog/2024/03/11/rabbitmq-3.13.0-announcement", "https://www.cloudamqp.com/blog/part1-rabbitmq-best-practice.html"],
+      "consensus_score": 0.89
+    },
+    "SA-5-MINIO": {
+      "recommendations": ["Docker Compose with persistent storage", "IAM policies for access control", "HTTPS for all endpoints"],
+      "sources": ["https://min.io/docs/minio/container/index.html", "https://blog.min.io/s3-security-access-control/"],
+      "consensus_score": 0.90
+    },
+    "SA-6-YOLO": {
+      "recommendations": ["Ultralytics YOLOv8 library", "Transfer learning for floor plans"],
+      "sources": ["https://github.com/sanatladkat/floor-plan-object-detection", "https://docs.ultralytics.com/models/yolov8/"],
+      "consensus_score": 0.88
+    },
+    "SA-7-NEXTAUTH": {
+      "recommendations": ["PostgreSQL adapter with pool config", "JWT session strategy", "Edge runtime support"],
+      "sources": ["https://authjs.dev/getting-started/adapters/pg", "https://authjs.dev/getting-started/migrating-to-v5"],
+      "consensus_score": 0.92
+    }
+  },
+  "verification_status": {
+    "all_sources_verified": true,
+    "parallel_cross_referenced": true,
+    "conflicts_resolved": 0,
+    "architecture_aligned": true
+  },
+  "stack": {
+    "frontend": {
+      "name": "Next.js",
+      "version": "14.x",
+      "framework": "React",
+      "version_verification": {
+        "source": "https://nextjs.org/docs",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      },
+      "documentation": {
+        "official_url": "https://nextjs.org/docs/app",
+        "last_updated": "2024-12-15"
+      },
+      "decision_sources": [
+        { "url": "https://nextjs.org/docs/app", "published": "2024-12-15", "relevance": "Architecture document specification" }
+      ],
+      "needs_verification": false
+    },
+    "state_management": {
+      "name": "Zustand",
+      "version": "4.x",
+      "version_verification": {
+        "source": "https://github.com/pmndrs/zustand",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      }
+    },
+    "backend": {
+      "name": "Node.js with Express",
+      "version": "20.x",
+      "framework": "Express",
+      "version_verification": {
+        "source": "https://nodejs.org",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      },
+      "documentation": {
+        "official_url": "https://expressjs.com",
+        "last_updated": "2024-12-01"
+      },
+      "needs_verification": false
+    },
+    "database": {
+      "name": "PostgreSQL",
+      "version": "16.x",
+      "connection_pooler": "PgBouncer 1.22.x",
+      "orm": "Prisma 5.x",
+      "version_verification": {
+        "source": "https://www.postgresql.org",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      },
+      "documentation": {
+        "official_url": "https://www.postgresql.org/docs/16/",
+        "last_updated": "2024-12-01"
+      },
+      "needs_verification": false
+    },
+    "authentication": {
+      "name": "NextAuth.js",
+      "version": "5.x",
+      "version_verification": {
+        "source": "https://authjs.dev",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      }
+    },
+    "ai_services": {
+      "language": "Python",
+      "version": "3.11.x",
+      "ml_framework": "YOLOv8 (Ultralytics)",
+      "version_verification": {
+        "source": "https://docs.ultralytics.com",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      }
+    },
+    "message_queue": {
+      "name": "RabbitMQ",
+      "version": "3.13.x",
+      "version_verification": {
+        "source": "https://www.rabbitmq.com",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      }
+    },
+    "file_storage": {
+      "name": "MinIO",
+      "version": "latest",
+      "protocol": "S3-compatible",
+      "version_verification": {
+        "source": "https://min.io",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      }
+    },
+    "containerization": {
+      "name": "Docker",
+      "version": "26.x",
+      "orchestration": "Docker Compose",
+      "version_verification": {
+        "source": "https://docs.docker.com",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      }
+    },
+    "ui_library": {
+      "name": "Bootstrap",
+      "version": "5.3.x",
+      "react_wrapper": "react-bootstrap",
+      "version_verification": {
+        "source": "https://getbootstrap.com",
+        "checked_date": "2025-08-15",
+        "is_latest_stable": true
+      }
+    },
+    "testing": {
+      "frontend": {
+        "name": "Jest & React Testing Library",
+        "version": "29.x"
+      },
+      "backend": {
+        "name": "Pytest",
+        "version": "8.x"
+      },
+      "e2e": {
+        "name": "Playwright",
+        "version": "1.45.x"
+      }
+    },
+    "monorepo": {
+      "name": "Nx",
+      "version": "19.x",
+      "note": "Architecture specifies 19.x, not 20.x"
+    },
+    "deployment": "On-premise Docker"
+  }
+}

@@ -1,0 +1,229 @@
+# Health Check Configuration for OLGulve Services
+check_interval: 30  # Check every 30 seconds
+
+services:
+  # API Service Health Check
+  api-service:
+    type: http
+    url: "http://api:3333/health"
+    timeout: 10
+    retries: 3
+    expected_status: 200
+    expected_response: "healthy"
+    degraded_threshold: 1.0   # 1 second
+    critical_threshold: 3.0   # 3 seconds
+    
+  # API Metrics Endpoint
+  api-metrics:
+    type: http
+    url: "http://api:3333/metrics"
+    timeout: 5
+    retries: 2
+    expected_status: 200
+    degraded_threshold: 0.5
+    critical_threshold: 2.0
+    
+  # Web Application Health Check
+  web-app:
+    type: http
+    url: "http://web:3000/api/health"
+    timeout: 10
+    retries: 3
+    expected_status: 200
+    degraded_threshold: 2.0   # 2 seconds
+    critical_threshold: 5.0   # 5 seconds
+    
+  # AI Services Health Check
+  ai-services:
+    type: http
+    url: "http://ai-services:8000/health"
+    timeout: 30
+    retries: 2
+    expected_status: 200
+    degraded_threshold: 5.0   # AI processing can be slower
+    critical_threshold: 15.0
+    
+  # Database Health Check
+  postgres-db:
+    type: database
+    connection_string: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+    test_query: "SELECT version();"
+    timeout: 15
+    retries: 3
+    
+  # PgBouncer Health Check
+  pgbouncer:
+    type: database
+    connection_string: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:6432/${POSTGRES_DB}"
+    test_query: "SHOW pools;"
+    timeout: 10
+    retries: 3
+    
+  # Redis Health Check
+  redis-cache:
+    type: redis
+    host: redis
+    port: 6379
+    password: "${REDIS_PASSWORD}"
+    timeout: 5
+    retries: 3
+    
+  # RabbitMQ Health Check
+  rabbitmq:
+    type: http
+    url: "http://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:15672/api/healthchecks/node"
+    timeout: 10
+    retries: 3
+    expected_status: 200
+    
+  # MinIO Health Check
+  minio-storage:
+    type: http
+    url: "http://minio:9000/minio/health/live"
+    timeout: 10
+    retries: 3
+    expected_status: 200
+    
+  # System Resources
+  system-resources:
+    type: system
+    timeout: 5
+    retries: 1
+    
+  # Prometheus Health Check
+  prometheus:
+    type: http
+    url: "http://prometheus:9090/-/healthy"
+    timeout: 10
+    retries: 3
+    expected_status: 200
+    
+  # Grafana Health Check
+  grafana:
+    type: http
+    url: "http://grafana:3000/api/health"
+    timeout: 10
+    retries: 3
+    expected_status: 200
+    
+  # Traefik Health Check
+  traefik:
+    type: http
+    url: "http://traefik:8080/ping"
+    timeout: 5
+    retries: 3
+    expected_status: 200
+    expected_response: "OK"
+
+# Alerting configuration
+alerting:
+  enabled: true
+  webhook_url: "${SLACK_WEBHOOK_URL}"
+  email:
+    smtp_server: "${SMTP_SERVER}"
+    smtp_port: 587
+    username: "${SMTP_USERNAME}"
+    password: "${SMTP_PASSWORD}"
+    to_addresses: ["admin@olgulve.no", "operations@olgulve.no"]
+  
+  # Alert conditions
+  conditions:
+    service_down:
+      threshold: 3  # Alert after 3 consecutive failures
+      severity: critical
+    degraded_performance:
+      threshold: 5  # Alert after 5 consecutive degraded checks
+      severity: warning
+    critical_performance:
+      threshold: 2  # Alert after 2 consecutive critical checks
+      severity: critical
+    system_resource_critical:
+      cpu_threshold: 95
+      memory_threshold: 98
+      disk_threshold: 95
+      severity: critical
+      
+# Circuit breaker configuration
+circuit_breaker:
+  enabled: true
+  failure_threshold: 5      # Open circuit after 5 failures
+  recovery_timeout: 60      # Try to close circuit after 60 seconds
+  success_threshold: 3      # Close circuit after 3 successful requests
+  half_open_timeout: 30     # Stay in half-open state for 30 seconds
+  
+# Load balancer integration
+load_balancer:
+  # Configure endpoints for different load balancers
+  traefik:
+    enabled: true
+    health_check_endpoint: "/health-check"
+    unhealthy_action: "remove_from_pool"
+    healthy_action: "add_to_pool"
+    
+  nginx:
+    enabled: false
+    upstream_config_path: "/etc/nginx/upstream.conf"
+    reload_command: "nginx -s reload"
+    
+# Service dependencies
+dependencies:
+  api-service:
+    depends_on: ["postgres-db", "redis-cache", "rabbitmq"]
+    cascade_failure: true
+  web-app:
+    depends_on: ["api-service"]
+    cascade_failure: true
+  ai-services:
+    depends_on: ["rabbitmq", "minio-storage"]
+    cascade_failure: false
+    
+# Geographic health checking
+geographic:
+  enabled: false
+  regions:
+    - name: "europe-north"
+      endpoint: "https://api-eu-north.olgulve.no/health"
+      weight: 80
+    - name: "europe-west"
+      endpoint: "https://api-eu-west.olgulve.no/health"
+      weight: 20
+      
+# Performance benchmarks
+benchmarks:
+  api_response_time:
+    target: 500    # 500ms target
+    warning: 1000  # 1s warning threshold
+    critical: 3000 # 3s critical threshold
+  database_query_time:
+    target: 100    # 100ms target
+    warning: 500   # 500ms warning
+    critical: 2000 # 2s critical
+  cache_hit_rate:
+    target: 95     # 95% hit rate target
+    warning: 80    # 80% warning threshold
+    critical: 60   # 60% critical threshold
+    
+# Reporting configuration
+reporting:
+  enabled: true
+  formats: ["json", "prometheus"]
+  destinations:
+    - type: "file"
+      path: "/var/log/health-reports/"
+      retention_days: 30
+    - type: "prometheus"
+      pushgateway_url: "http://pushgateway:9091"
+      job_name: "health-check"
+    - type: "webhook"
+      url: "${HEALTH_WEBHOOK_URL}"
+      headers:
+        "Authorization": "Bearer ${HEALTH_WEBHOOK_TOKEN}"
+        
+# Maintenance mode
+maintenance:
+  enabled: false
+  start_time: "02:00"
+  end_time: "04:00"
+  timezone: "Europe/Oslo"
+  skip_alerts: true
+  custom_response: "Service temporarily unavailable for maintenance"

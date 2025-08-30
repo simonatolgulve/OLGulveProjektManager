@@ -1,0 +1,290 @@
+// Flooring Estimation System Schema
+
+model FloorCode {
+  id              String   @id @default(cuid())
+  arkNumber       String   // Ark reference (e.g., "Ark 3")
+  code            String   // Floor code (e.g., "334001")
+  name            String   // Name (e.g., "Epoxy")
+  location        String   // Location type (e.g., "Badeværelse", "Køkken")
+  category        FloorCodeCategory // Size category
+  templateType    FloorTemplateType // Template type
+  groupNumber     Int      @default(0)
+  
+  // Aggregated data from AI analysis
+  totalSquareMeters     Float    // Total m² across project
+  averageRoomSize       Float    // Average m² per room
+  numberOfRooms         Int      // Number of rooms using this code
+  
+  // Labor efficiency (m²/hour) - floor code specific override
+  squareMetersPerHour   Float    // Can override project/master rates
+  
+  // Pricing
+  pricePerSquareMeter   Float    @default(0)
+  totalPrice            Float    @default(0)
+  materialCost          Float    @default(0)
+  laborCost             Float    @default(0)
+  dbPercentage          Float    @default(28.57)
+  dbAmount              Float    @default(0)
+  
+  // Status
+  status          FloorCodeStatus @default(DRAFT)
+  
+  // Relations
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id])
+  components      FloorCodeComponent[]
+  additionalItems FloorCodeAdditionalItem[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@unique([projectId, arkNumber])
+  @@index([projectId])
+}
+
+model FloorCodeComponent {
+  id              String   @id @default(cuid())
+  floorCodeId     String
+  floorCode       FloorCode @relation(fields: [floorCodeId], references: [id], onDelete: Cascade)
+  
+  // Component details
+  type            ComponentType // Flydesmørtel, Støjreduktion, etc.
+  productId       String?
+  product         Product? @relation(fields: [productId], references: [id])
+  customProduct   String?  // For non-catalog items
+  
+  // Specifications
+  thickness       Float?   // mm
+  quantity        Float    // Calculated or manual
+  unit            String   // mm, m², stk, L, kg
+  formula         String?  // Calculation formula
+  
+  // Pricing (resolved from project or pricebook)
+  unitPrice       Float    // Price per unit
+  pricePerSquareMeter Float // Calculated price per m²
+  totalPrice      Float    // Total for this component
+  
+  // Labor
+  laborHours      Float    @default(0)
+  
+  // Order in stack
+  stackOrder      Int
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([floorCodeId])
+}
+
+model FloorCodeAdditionalItem {
+  id              String   @id @default(cuid())
+  floorCodeId     String
+  floorCode       FloorCode @relation(fields: [floorCodeId], references: [id], onDelete: Cascade)
+  
+  name            String   // e.g., "Pumpetillæg 5-8 ton"
+  description     String?
+  quantity        Float    @default(1)
+  unit            String   @default("stk")
+  unitPrice       Float
+  totalPrice      Float
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([floorCodeId])
+}
+
+// Component Library (Master Data)
+model Product {
+  id              String   @id @default(cuid())
+  code            String   @unique // e.g., "CM920", "PS100"
+  name            String   // Full product name
+  category        ComponentType
+  manufacturer    String?
+  
+  // Default pricing (master data)
+  defaultPrice    Float
+  unit            String   // bag, m², kg, L, etc.
+  coverageRate    Float?   // m² per unit
+  
+  // Specifications
+  thickness       Float?   // Default thickness if applicable
+  density         Float?   // kg/m³ if relevant
+  
+  isActive        Boolean  @default(true)
+  
+  // Relations
+  components      FloorCodeComponent[]
+  projectPrices   ProjectProductPrice[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([category])
+}
+
+// Project-specific product pricing
+model ProjectProductPrice {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id])
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id])
+  
+  overridePrice   Float    // Project-specific negotiated price
+  effectiveFrom   DateTime @default(now())
+  effectiveTo     DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@unique([projectId, productId])
+  @@index([projectId])
+}
+
+// Floor Templates (Master Data)
+model FloorTemplate {
+  id              String   @id @default(cuid())
+  type            FloorTemplateType
+  name            String
+  description     String?
+  
+  // Default labor rates (m²/hour)
+  defaultSquareMetersPerHour Float
+  
+  // Template components (predefined stack)
+  components      FloorTemplateComponent[]
+  
+  isActive        Boolean  @default(true)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model FloorTemplateComponent {
+  id              String   @id @default(cuid())
+  templateId      String
+  template        FloorTemplate @relation(fields: [templateId], references: [id])
+  
+  type            ComponentType
+  defaultProductId String?
+  defaultProduct  Product? @relation(fields: [defaultProductId], references: [id])
+  defaultThickness Float?
+  stackOrder      Int
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([templateId])
+}
+
+// Labor Rates (Master Data)
+model LaborRate {
+  id              String   @id @default(cuid())
+  templateType    FloorTemplateType
+  category        FloorCodeCategory // Room size category
+  
+  squareMetersPerHour Float // Historical average
+  hourlyRate      Float    // Cost per hour
+  
+  effectiveFrom   DateTime @default(now())
+  effectiveTo     DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@unique([templateType, category, effectiveFrom])
+  @@index([templateType, category])
+}
+
+// Project-level labor overrides
+model ProjectLaborRate {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id])
+  templateType    FloorTemplateType
+  category        FloorCodeCategory?
+  
+  squareMetersPerHour Float // Project-specific override
+  hourlyRate      Float?   // Optional hourly rate override
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@unique([projectId, templateType, category])
+  @@index([projectId])
+}
+
+// AI Analysis Results
+model AIAnalysisResult {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id])
+  
+  floorType       String   // Identified floor type
+  totalSquareMeters Float  // Total m² for this type
+  averageRoomSize Float    // Average m² per room
+  numberOfRooms   Int      // Number of rooms
+  
+  // Room details (JSON array)
+  roomDetails     Json     // Array of {id, name, area, type}
+  
+  confidence      Float    @default(0.0)
+  processedAt     DateTime @default(now())
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@index([projectId])
+}
+
+// Enums
+enum FloorCodeCategory {
+  SMALL_ROOM      // < 15m²
+  STANDARD_ROOM   // 15-50m²
+  LARGE_ROOM      // > 50m²
+}
+
+enum FloorTemplateType {
+  OPRETNING               // Leveling
+  OPRETNING_HULDAEK      // Leveling on hollow deck
+  ISOLERING              // Insulation
+  LYDDUG                 // Sound dampening
+  VARMEGULV              // Underfloor heating
+  EPOXY                  // Epoxy coating
+  COMBINED               // Combined solution
+}
+
+enum ComponentType {
+  FLYDESMORTEL           // Self-leveling compound
+  STOJREDUKTION         // Sound reduction
+  LYDMATTE              // Sound mat
+  ISOLERING             // Insulation
+  KANTBAND              // Edge band
+  PRIMER                // Primer
+  RENHOVLING            // Surface preparation
+  NIVELERING            // Leveling
+  VARMEGULV             // Heating system
+  TOPCOAT               // Top coating
+  OTHER                 // Other components
+}
+
+enum FloorCodeStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+// Update Project model to include floor codes
+model Project {
+  id              String   @id @default(cuid())
+  // ... existing fields ...
+  
+  floorCodes      FloorCode[]
+  productPrices   ProjectProductPrice[]
+  laborRates      ProjectLaborRate[]
+  aiAnalysisResults AIAnalysisResult[]
+  
+  // ... rest of existing fields ...
+}

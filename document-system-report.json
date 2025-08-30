@@ -1,0 +1,27 @@
+{
+  "timestamp": "2025-08-23T17:02:01.884Z",
+  "system": "OL Gulve Document Management",
+  "version": "1.0.0",
+  "tests": [
+    {
+      "name": "System Health",
+      "passed": true,
+      "timestamp": "2025-08-23T17:02:01.931Z"
+    },
+    {
+      "name": "Document Endpoints",
+      "passed": true,
+      "timestamp": "2025-08-23T17:02:01.941Z"
+    },
+    {
+      "name": "Proxy Endpoints",
+      "passed": true,
+      "timestamp": "2025-08-23T17:02:02.376Z"
+    },
+    {
+      "name": "MinIO Integration",
+      "passed": true,
+      "timestamp": "2025-08-23T17:02:02.388Z"
+    }
+  ]
+}

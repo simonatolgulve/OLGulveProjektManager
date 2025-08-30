@@ -1,0 +1,253 @@
+# Production-optimized Redis Dockerfile for OL Gulve Cache Layer
+# Security hardened Redis with performance optimizations
+
+FROM redis:7-alpine@sha256:e3b17ba9479deec4b7d1eeec1548a253acc5374d68d3b27937fcfe4df8d18c7e AS redis-base
+
+# Security: Install updates and essential tools
+RUN apk add --no-cache \
+    curl \
+    ca-certificates \
+    tzdata \
+    tini \
+    && apk upgrade --no-cache \
+    && rm -rf /var/cache/apk/* /tmp/* /var/tmp/*
+
+# Security: Create non-root user for Redis
+RUN addgroup -g 10001 -S redis-user \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G redis-user redis-user
+
+# Create necessary directories with proper ownership
+RUN mkdir -p \
+        /data \
+        /var/log/redis \
+        /etc/redis \
+        /var/run/redis \
+    && chown -R redis-user:redis-user \
+        /data \
+        /var/log/redis \
+        /var/run/redis
+
+# Create optimized Redis configuration
+RUN cat > /etc/redis/redis.conf << 'EOF'
+# Network and Security Configuration
+bind 0.0.0.0
+port 6379
+protected-mode yes
+tcp-backlog 511
+timeout 300
+tcp-keepalive 300
+
+# General Configuration
+daemonize no
+pidfile /var/run/redis/redis.pid
+loglevel notice
+logfile /var/log/redis/redis.log
+databases 16
+
+# Security Configuration
+# requirepass will be set via environment variable
+# rename-command FLUSHDB ""
+# rename-command FLUSHALL ""
+# rename-command DEBUG ""
+# rename-command CONFIG "CONFIG_443179aebf93e0c7"
+
+# Memory Management
+maxmemory 1gb
+maxmemory-policy allkeys-lru
+maxmemory-samples 5
+
+# Performance Optimizations
+# Disable RDB snapshots for pure cache usage
+# save ""
+save 900 1
+save 300 10
+save 60 10000
+
+rdbcompression yes
+rdbchecksum yes
+dbfilename dump.rdb
+dir /data
+
+# AOF Configuration for durability (disabled for cache-only usage)
+appendonly no
+appendfilename "appendonly.aof"
+appendfsync everysec
+no-appendfsync-on-rewrite no
+auto-aof-rewrite-percentage 100
+auto-aof-rewrite-min-size 64mb
+aof-load-truncated yes
+aof-use-rdb-preamble yes
+
+# Client Output Buffer Limits
+client-output-buffer-limit normal 0 0 0
+client-output-buffer-limit replica 256mb 64mb 60
+client-output-buffer-limit pubsub 32mb 8mb 60
+
+# Advanced Configuration
+hz 10
+dynamic-hz yes
+aof-rewrite-incremental-fsync yes
+rdb-save-incremental-fsync yes
+
+# Slow log
+slowlog-log-slower-than 10000
+slowlog-max-len 128
+
+# Latency monitoring
+latency-monitor-threshold 100
+
+# Memory usage optimization
+hash-max-ziplist-entries 512
+hash-max-ziplist-value 64
+list-max-ziplist-size -2
+list-compress-depth 0
+set-max-intset-entries 512
+zset-max-ziplist-entries 128
+zset-max-ziplist-value 64
+hll-sparse-max-bytes 3000
+stream-node-max-bytes 4096
+stream-node-max-entries 100
+activerehashing yes
+
+# Client settings
+tcp-keepalive 300
+timeout 0
+
+# Replication settings (for cluster setup)
+replica-serve-stale-data yes
+replica-read-only yes
+repl-diskless-sync no
+repl-diskless-sync-delay 5
+repl-ping-replica-period 10
+repl-timeout 60
+repl-disable-tcp-nodelay no
+repl-backlog-size 1mb
+repl-backlog-ttl 3600
+
+# Security enhancements
+stop-writes-on-bgsave-error yes
+rdbcompression yes
+rdbchecksum yes
+
+# Modules and extensions
+# loadmodule /path/to/module.so
+
+# Cluster configuration (if using Redis cluster)
+# cluster-enabled yes
+# cluster-config-file nodes.conf
+# cluster-node-timeout 15000
+# cluster-require-full-coverage yes
+EOF
+
+# Create Redis startup script with security enhancements
+RUN cat > /usr/local/bin/redis-start.sh << 'EOF'
+#!/bin/sh
+set -e
+
+# Set Redis password if provided
+if [ -n "$REDIS_PASSWORD" ]; then
+    echo "requirepass $REDIS_PASSWORD" >> /etc/redis/redis.conf
+fi
+
+# Set memory limit based on available system memory if not specified
+if [ -z "$REDIS_MEMORY_LIMIT" ]; then
+    # Default to 75% of available memory
+    REDIS_MEMORY_LIMIT=$(awk '/MemAvailable/ { printf "%.0fm\n", $2/1024*0.75 }' /proc/meminfo)
+fi
+
+if [ -n "$REDIS_MEMORY_LIMIT" ]; then
+    echo "maxmemory $REDIS_MEMORY_LIMIT" >> /etc/redis/redis.conf
+fi
+
+# Configure memory policy
+if [ -n "$REDIS_MEMORY_POLICY" ]; then
+    echo "maxmemory-policy $REDIS_MEMORY_POLICY" >> /etc/redis/redis.conf
+fi
+
+# Configure AOF if enabled
+if [ "$REDIS_AOF_ENABLED" = "yes" ]; then
+    echo "appendonly yes" >> /etc/redis/redis.conf
+fi
+
+# Configure cluster mode if enabled
+if [ "$REDIS_CLUSTER_ENABLED" = "yes" ]; then
+    echo "cluster-enabled yes" >> /etc/redis/redis.conf
+    echo "cluster-config-file nodes.conf" >> /etc/redis/redis.conf
+    echo "cluster-node-timeout 15000" >> /etc/redis/redis.conf
+fi
+
+# Set proper permissions
+chown redis-user:redis-user /etc/redis/redis.conf
+chmod 640 /etc/redis/redis.conf
+
+# Start Redis server
+exec su-exec redis-user:redis-user redis-server /etc/redis/redis.conf
+EOF
+
+RUN chmod +x /usr/local/bin/redis-start.sh
+
+# Install su-exec for proper user switching
+RUN apk add --no-cache su-exec
+
+# Security: Set proper file permissions
+RUN chmod 640 /etc/redis/redis.conf \
+    && chown redis-user:redis-user /etc/redis/redis.conf
+
+# Create health check script
+RUN cat > /usr/local/bin/health-check.sh << 'EOF'
+#!/bin/sh
+set -e
+
+# Check if Redis is responding
+if [ -n "$REDIS_PASSWORD" ]; then
+    redis-cli -a "$REDIS_PASSWORD" ping > /dev/null 2>&1
+else
+    redis-cli ping > /dev/null 2>&1
+fi
+
+# Check memory usage
+MEMORY_USAGE=$(redis-cli info memory | grep used_memory_human | cut -d: -f2 | tr -d '\r')
+echo "Redis memory usage: $MEMORY_USAGE"
+
+# Check if Redis is accepting connections
+redis-cli info server > /dev/null 2>&1
+EOF
+
+RUN chmod +x /usr/local/bin/health-check.sh
+
+# Environment variables
+ENV REDIS_PASSWORD="" \
+    REDIS_MEMORY_LIMIT="" \
+    REDIS_MEMORY_POLICY="allkeys-lru" \
+    REDIS_AOF_ENABLED="no" \
+    REDIS_CLUSTER_ENABLED="no"
+
+# Create volume for persistent data
+VOLUME ["/data"]
+
+# Expose Redis port
+EXPOSE 6379
+
+# Health check with Redis-specific validation
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD /usr/local/bin/health-check.sh || exit 1
+
+# Security: Use tini as PID 1
+ENTRYPOINT ["tini", "-g", "--"]
+
+# Start Redis with custom script
+CMD ["/usr/local/bin/redis-start.sh"]
+
+# Metadata labels for monitoring and management
+LABEL maintainer="OL Gulve <dev@olgulve.no>" \
+      version="1.0.0" \
+      description="Production Redis Cache with Security Hardening" \
+      org.opencontainers.image.title="OL Gulve Redis Cache" \
+      org.opencontainers.image.description="Redis cache server with performance optimizations and security hardening" \
+      org.opencontainers.image.vendor="OL Gulve" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/olgulve/projektmanager" \
+      security.scan="enabled" \
+      security.non-root="true" \
+      cache.type="redis" \
+      cache.version="7"

@@ -1,0 +1,185 @@
+# OLGulve Traefik Load Balancer Makefile
+# Quick commands for managing the load balanced infrastructure
+
+.PHONY: help setup start stop restart scale test logs clean status health
+
+# Default target
+help:
+	@echo "OLGulve Traefik Load Balancer Commands"
+	@echo "======================================"
+	@echo
+	@echo "Setup & Deployment:"
+	@echo "  setup           - Initialize Traefik load balancer"
+	@echo "  start           - Start all services with load balancing"
+	@echo "  stop            - Stop all services"
+	@echo "  restart         - Restart all services"
+	@echo "  clean           - Clean up containers and networks"
+	@echo
+	@echo "Scaling:"
+	@echo "  scale-api N     - Scale API service to N replicas"
+	@echo "  scale-web N     - Scale Web service to N replicas"
+	@echo "  scale-ai N      - Scale AI services to N replicas"
+	@echo "  scale-all N     - Scale all services to N replicas each"
+	@echo
+	@echo "Testing & Monitoring:"
+	@echo "  test            - Run comprehensive load balancer tests"
+	@echo "  test-quick      - Run quick health tests"
+	@echo "  status          - Show service status"
+	@echo "  health          - Check service health"
+	@echo "  logs            - Follow all service logs"
+	@echo "  logs-traefik    - Follow Traefik logs only"
+	@echo
+	@echo "Utilities:"
+	@echo "  dashboard       - Open Traefik dashboard"
+	@echo "  networks        - Show Docker networks"
+	@echo "  images          - Show Docker images"
+	@echo
+	@echo "Examples:"
+	@echo "  make setup              # Initialize load balancer"
+	@echo "  make start              # Start all services"
+	@echo "  make scale-api 5        # Scale API to 5 replicas"
+	@echo "  make test               # Test load balancing"
+
+# Setup and initialization
+setup:
+	@echo "Setting up Traefik load balancer..."
+	@./scripts/traefik-setup.sh
+
+# Start services
+start:
+	@echo "Starting services with load balancing..."
+	@docker-compose -f docker-compose.yml -f docker-compose.traefik.yml --env-file .env.traefik up -d
+
+# Stop services
+stop:
+	@echo "Stopping all services..."
+	@docker-compose -f docker-compose.yml -f docker-compose.traefik.yml --env-file .env.traefik down
+
+# Restart services
+restart: stop start
+
+# Scaling commands
+scale-api:
+	@if [ -z "$(N)" ]; then echo "Usage: make scale-api N=<number>"; exit 1; fi
+	@./scripts/scale-services.sh api $(N)
+
+scale-web:
+	@if [ -z "$(N)" ]; then echo "Usage: make scale-web N=<number>"; exit 1; fi
+	@./scripts/scale-services.sh web $(N)
+
+scale-ai:
+	@if [ -z "$(N)" ]; then echo "Usage: make scale-ai N=<number>"; exit 1; fi
+	@./scripts/scale-services.sh ai-services $(N)
+
+scale-all:
+	@if [ -z "$(N)" ]; then echo "Usage: make scale-all N=<number>"; exit 1; fi
+	@./scripts/scale-services.sh all $(N)
+
+# Testing
+test:
+	@echo "Running comprehensive load balancer tests..."
+	@./scripts/test-load-balancer.sh --comprehensive
+
+test-quick:
+	@echo "Running quick health tests..."
+	@./scripts/test-load-balancer.sh --quick
+
+# Monitoring and status
+status:
+	@echo "Service Status:"
+	@echo "==============="
+	@docker-compose -f docker-compose.yml -f docker-compose.traefik.yml --env-file .env.traefik ps
+
+health:
+	@echo "Service Health Checks:"
+	@echo "====================="
+	@./scripts/test-load-balancer.sh --info
+
+logs:
+	@echo "Following all service logs..."
+	@docker-compose -f docker-compose.yml -f docker-compose.traefik.yml --env-file .env.traefik logs -f
+
+logs-traefik:
+	@echo "Following Traefik logs..."
+	@docker-compose -f docker-compose.yml -f docker-compose.traefik.yml --env-file .env.traefik logs -f traefik
+
+# Utilities
+dashboard:
+	@echo "Opening Traefik dashboard..."
+	@echo "Dashboard URL: http://localhost:8080"
+	@if command -v xdg-open >/dev/null; then xdg-open http://localhost:8080; fi
+	@if command -v open >/dev/null; then open http://localhost:8080; fi
+
+networks:
+	@echo "Docker Networks:"
+	@echo "==============="
+	@docker network ls | grep -E "(traefik|olgulve)"
+
+images:
+	@echo "Docker Images:"
+	@echo "=============="
+	@docker images | grep -E "(traefik|olgulve|api|web|ai-services)"
+
+# Cleanup
+clean:
+	@echo "Cleaning up containers and networks..."
+	@docker-compose -f docker-compose.yml -f docker-compose.traefik.yml --env-file .env.traefik down -v --remove-orphans
+	@echo "Removing unused containers..."
+	@docker container prune -f
+	@echo "Cleanup complete"
+
+# Development helpers
+dev-start:
+	@echo "Starting development environment with load balancing..."
+	@cp .env.traefik .env.traefik.backup 2>/dev/null || true
+	@sed -i 's/NODE_ENV=production/NODE_ENV=development/' .env.traefik
+	@sed -i 's/TRAEFIK_INSECURE=false/TRAEFIK_INSECURE=true/' .env.traefik
+	@$(MAKE) start
+
+dev-logs:
+	@echo "Following development logs..."
+	@docker-compose -f docker-compose.yml -f docker-compose.traefik.yml --env-file .env.traefik logs -f --tail=50
+
+# Production helpers
+prod-start:
+	@echo "Starting production environment with load balancing..."
+	@cp .env.traefik .env.traefik.backup 2>/dev/null || true
+	@sed -i 's/NODE_ENV=development/NODE_ENV=production/' .env.traefik
+	@sed -i 's/TRAEFIK_INSECURE=true/TRAEFIK_INSECURE=false/' .env.traefik
+	@$(MAKE) start
+
+# Performance testing
+load-test:
+	@echo "Running load testing..."
+	@echo "Testing API endpoint..."
+	@for i in {1..100}; do curl -s http://localhost/api/health >/dev/null & done; wait
+	@echo "Load test completed"
+
+# SSL certificate management
+ssl-setup:
+	@echo "Setting up SSL certificates..."
+	@mkdir -p ssl/{certs,private}
+	@openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+		-keyout ssl/private/localhost.key \
+		-out ssl/certs/localhost.crt \
+		-subj "/C=NO/ST=Oslo/L=Oslo/O=OLGulve/CN=localhost"
+	@echo "Self-signed certificates created for development"
+
+# Backup and restore
+backup:
+	@echo "Creating backup..."
+	@mkdir -p backups/$(shell date +%Y%m%d_%H%M%S)
+	@cp -r traefik/letsencrypt backups/$(shell date +%Y%m%d_%H%M%S)/ || true
+	@docker-compose -f docker-compose.yml -f docker-compose.traefik.yml --env-file .env.traefik config > backups/$(shell date +%Y%m%d_%H%M%S)/docker-compose-resolved.yml
+	@echo "Backup completed"
+
+# Service discovery test
+discover:
+	@echo "Testing service discovery..."
+	@curl -s http://localhost:8080/api/http/services | python3 -m json.tool || echo "Traefik API not accessible"
+
+# Resource usage
+resources:
+	@echo "Resource Usage:"
+	@echo "==============="
+	@docker stats --no-stream --format "table {{.Container}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.NetIO}}" | head -10

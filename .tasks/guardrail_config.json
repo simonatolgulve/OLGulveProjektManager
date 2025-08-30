@@ -1,0 +1,90 @@
+{
+  "protection_hooks": {
+    "pre_task": [
+      "verify_prd_traceability",
+      "check_scope_boundaries",
+      "validate_dependencies",
+      "confirm_version_locks"
+    ],
+    "during_task": [
+      "monitor_file_changes",
+      "check_forbidden_patterns",
+      "validate_assumptions",
+      "enforce_max_files"
+    ],
+    "post_task": [
+      "verify_completion",
+      "check_no_scope_creep",
+      "validate_tests_pass",
+      "update_progress_tracker"
+    ]
+  },
+  "scope_creep_detection": {
+    "max_files_per_task": 3,
+    "max_lines_per_file": 500,
+    "forbidden_keywords": [
+      "TODO later",
+      "FIXME",
+      "HACK",
+      "temporary",
+      "quick and dirty",
+      "will refactor",
+      "technical debt"
+    ],
+    "forbidden_imports": [
+      "*-beta",
+      "*-alpha",
+      "*-rc",
+      "*-dev",
+      "*-experimental",
+      "@next",
+      "@canary"
+    ]
+  },
+  "validation_rules": {
+    "code_quality": {
+      "no_console_logs": true,
+      "no_commented_code": true,
+      "require_error_handling": true,
+      "require_input_validation": true
+    },
+    "security": {
+      "no_hardcoded_secrets": true,
+      "require_auth_checks": true,
+      "validate_user_input": true,
+      "sanitize_outputs": true
+    },
+    "performance": {
+      "max_response_time_ms": 200,
+      "max_bundle_size_kb": 500,
+      "require_lazy_loading": true,
+      "require_caching": true
+    }
+  },
+  "documentation_requirements": {
+    "require_jsdoc": false,
+    "require_readme": false,
+    "require_tests": true,
+    "min_test_coverage": 70
+  },
+  "dependency_rules": {
+    "allow_major_updates": false,
+    "require_lockfile": true,
+    "max_dependency_age_days": 365,
+    "security_audit_required": true
+  },
+  "ai_specific_guards": {
+    "no_hallucinated_apis": true,
+    "verify_method_signatures": true,
+    "confirm_config_options": true,
+    "validate_middleware_exists": true,
+    "no_assumed_defaults": true
+  },
+  "rollback_triggers": {
+    "test_failure": true,
+    "security_violation": true,
+    "performance_regression": true,
+    "scope_creep_detected": true,
+    "human_review_failed": true
+  }
+}

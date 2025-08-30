@@ -1,0 +1,192 @@
+# Production-optimized Dockerfile for OL Gulve AI Services (Python/FastAPI)
+# Multi-stage build with security hardening and ML model optimization
+
+# Stage 1: Base image with system dependencies
+FROM python:3.11-slim-bookworm@sha256:f89d4d260b2a313f3dad9d4dc6de3c0f8bf32a38a6be20da991e6aac447e9300 AS system-deps
+
+# Security: Install system updates and essential packages
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        # Build dependencies for Python packages
+        build-essential \
+        gcc \
+        g++ \
+        libffi-dev \
+        libssl-dev \
+        # Image processing libraries
+        libglib2.0-0 \
+        libsm6 \
+        libxext6 \
+        libxrender-dev \
+        libgomp1 \
+        libgeos-dev \
+        # PDF processing dependencies
+        poppler-utils \
+        # OCR dependencies  
+        tesseract-ocr \
+        tesseract-ocr-eng \
+        tesseract-ocr-dan \
+        # Network utilities
+        curl \
+        ca-certificates \
+        # Process management
+        tini \
+    && apt-get upgrade -y \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+# Stage 2: Python dependencies builder
+FROM system-deps AS python-builder
+
+# Security: Create non-root user for building
+RUN groupadd -r aiservice --gid=10001 \
+    && useradd -r -g aiservice --uid=10001 --home-dir=/app --no-create-home aiservice
+
+WORKDIR /app
+
+# Create virtual environment for isolation
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Upgrade pip and install wheel for faster builds
+RUN pip install --no-cache-dir --upgrade pip wheel setuptools
+
+# Copy requirements file
+COPY --chown=aiservice:aiservice apps/ai-services/requirements.txt .
+
+# Install Python dependencies with optimizations
+# Use pip constraints for reproducible builds
+RUN pip install --no-cache-dir \
+    --disable-pip-version-check \
+    --no-deps \
+    -r requirements.txt \
+    && pip install --no-cache-dir \
+        --disable-pip-version-check \
+        -r requirements.txt
+
+# Stage 3: Model preparation (optional for pre-downloaded models)
+FROM python-builder AS model-stage
+
+# Create model directories
+RUN mkdir -p /app/models/{yolo,sam,sam2} \
+    && chown -R aiservice:aiservice /app/models
+
+# Note: In production, models should be mounted as volumes or downloaded at runtime
+# This stage can be used to pre-download models if needed
+
+# Stage 4: Production runtime
+FROM python:3.11-slim-bookworm@sha256:f89d4d260b2a313f3dad9d4dc6de3c0f8bf32a38a6be20da991e6aac447e9300 AS runtime
+
+# Security: Install only runtime dependencies
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        # Runtime libraries for image processing
+        libglib2.0-0 \
+        libsm6 \
+        libxext6 \
+        libxrender1 \
+        libgomp1 \
+        libgeos-c1v5 \
+        # PDF processing
+        poppler-utils \
+        # OCR runtime
+        tesseract-ocr \
+        tesseract-ocr-eng \
+        tesseract-ocr-dan \
+        # Network utilities
+        curl \
+        ca-certificates \
+        # Process management
+        tini \
+        # Timezone data
+        tzdata \
+    && apt-get upgrade -y \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /root/.cache
+
+# Security: Create non-root user with minimal privileges
+RUN groupadd -r aiservice --gid=10001 \
+    && useradd -r -g aiservice --uid=10001 --home-dir=/app --create-home aiservice \
+    && mkdir -p /app/{models,uploads,temp,logs} \
+    && chown -R aiservice:aiservice /app
+
+WORKDIR /app
+
+# Copy virtual environment from builder
+COPY --from=python-builder --chown=aiservice:aiservice /opt/venv /opt/venv
+
+# Copy application code
+COPY --chown=aiservice:aiservice apps/ai-services/src ./src
+
+# Environment variables for production
+ENV PYTHONPATH=/app \
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONIOENCODING=utf-8 \
+    PYTHONHASHSEED=random \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    # FastAPI/Uvicorn settings
+    PORT=8000 \
+    HOST=0.0.0.0 \
+    # AI/ML optimizations
+    OMP_NUM_THREADS=4 \
+    MKL_NUM_THREADS=4 \
+    OPENBLAS_NUM_THREADS=4 \
+    VECLIB_MAXIMUM_THREADS=4 \
+    NUMEXPR_NUM_THREADS=4 \
+    # Memory optimizations
+    MALLOC_TRIM_THRESHOLD=100000 \
+    # Torch settings for CPU inference
+    TORCH_CUDNN_V8_API_ENABLED=1 \
+    TORCH_CUDNN_V8_API_DEBUG=0
+
+# Security: Set strict file permissions
+RUN find /app -type f -exec chmod 644 {} \; \
+    && find /app -type d -exec chmod 755 {} \; \
+    && chmod 755 /app/src/main.py
+
+# Security: Switch to non-root user
+USER aiservice:aiservice
+
+# Expose port
+EXPOSE 8000
+
+# Health check with AI service validation
+HEALTHCHECK --interval=45s --timeout=15s --start-period=60s --retries=3 \
+    CMD curl -f -H "Accept: application/json" \
+        -H "User-Agent: Docker-Healthcheck" \
+        --connect-timeout 10 \
+        --max-time 15 \
+        http://localhost:8000/health || exit 1
+
+# Security: Use tini as PID 1 for proper signal handling
+ENTRYPOINT ["tini", "-g", "--"]
+
+# Start the FastAPI application with optimized settings
+# Use single worker to prevent model loading issues
+# Scale horizontally with container replicas
+CMD ["uvicorn", "src.main:app", \
+     "--host", "0.0.0.0", \
+     "--port", "8000", \
+     "--workers", "1", \
+     "--worker-class", "uvicorn.workers.UvicornWorker", \
+     "--access-log", \
+     "--log-level", "info", \
+     "--loop", "asyncio", \
+     "--backlog", "2048"]
+
+# Metadata labels for monitoring and management
+LABEL maintainer="OL Gulve <dev@olgulve.no>" \
+      version="1.0.0" \
+      description="Production FastAPI AI Services with ML Models" \
+      org.opencontainers.image.title="OL Gulve AI Services" \
+      org.opencontainers.image.description="FastAPI AI services with computer vision and NLP capabilities" \
+      org.opencontainers.image.vendor="OL Gulve" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/olgulve/projektmanager" \
+      security.scan="enabled" \
+      security.non-root="true" \
+      ai.models="yolo,sam,ocr" \
+      ai.frameworks="pytorch,opencv,tesseract"

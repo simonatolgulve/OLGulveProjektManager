@@ -1,0 +1,48 @@
+{
+  "deferred_features": [
+    {
+      "name": "Low-Confidence Inbox",
+      "prd_reference": "lines 38, 217-224",
+      "reason": "Advanced workflow optimization not needed for MVP",
+      "estimated_sprint": "Sprint 2",
+      "dependencies": ["F3", "F5"]
+    },
+    {
+      "name": "Batch Review Workflow",
+      "prd_reference": "line 39",
+      "reason": "Scale optimization feature not critical for initial launch",
+      "estimated_sprint": "Sprint 3",
+      "dependencies": ["Low-Confidence Inbox"]
+    },
+    {
+      "name": "AI Subfloor Detection",
+      "prd_reference": "line 34",
+      "reason": "Advanced AI capability beyond MVP scope",
+      "estimated_sprint": "Sprint 2",
+      "dependencies": ["F3"]
+    },
+    {
+      "name": "Manual Line Items",
+      "prd_reference": "lines 252-258",
+      "reason": "Enhanced quoting flexibility not required for basic quotes",
+      "estimated_sprint": "Sprint 2",
+      "dependencies": ["F6"]
+    },
+    {
+      "name": "OCR Processing",
+      "prd_reference": "lines 203-215",
+      "reason": "Text extraction enhancement not essential for MVP",
+      "estimated_sprint": "Sprint 2",
+      "dependencies": ["F3"]
+    },
+    {
+      "name": "Global Pricebook Management",
+      "prd_reference": "line 52",
+      "reason": "Enhanced pricing flexibility can use static pricebook initially",
+      "estimated_sprint": "Sprint 2",
+      "dependencies": ["F6"]
+    }
+  ],
+  "total_deferred": 6,
+  "estimated_additional_sprints": 2
+}

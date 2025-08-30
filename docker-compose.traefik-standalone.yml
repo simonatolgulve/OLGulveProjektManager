@@ -1,0 +1,65 @@
+# Standalone Traefik Configuration - FIXED VERSION
+version: '3.8'
+
+services:
+  traefik:
+    image: traefik:v3.0
+    container_name: olgulve-traefik
+    restart: unless-stopped
+    command:
+      # Global settings
+      - --global.checkNewVersion=false
+      - --global.sendAnonymousUsage=false
+      
+      # API and Dashboard
+      - --api.dashboard=true
+      - --api.insecure=true  # Allow insecure for testing
+      
+      # Entry points
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      
+      # Docker provider
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=traefik-network
+      
+      # Logging
+      - --log.level=INFO
+      - --accesslog=true
+      
+      # Metrics
+      - --metrics.prometheus=true
+      
+      # Health check
+      - --ping=true
+      
+    ports:
+      - "80:80"       # HTTP
+      - "443:443"     # HTTPS
+      - "8080:8080"   # Dashboard
+      
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/letsencrypt:/letsencrypt
+      
+    networks:
+      - traefik-network
+      - olgulve-network
+      
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.traefik.rule=Host(`traefik.localhost`)"
+      - "traefik.http.routers.traefik.service=api@internal"
+      
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  traefik-network:
+    external: true
+  olgulve-network:
+    external: true

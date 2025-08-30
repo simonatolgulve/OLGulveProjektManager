@@ -1,0 +1,276 @@
+<!-- OLGulve Project Manager Custom Security Rules -->
+
+<group name="olgulve,security">
+
+  <!-- SQL Injection Detection Rules -->
+  <rule id="100100" level="10">
+    <decoded_as>json</decoded_as>
+    <match>SELECT.*FROM.*WHERE|UNION.*SELECT|DROP TABLE|UPDATE.*SET|DELETE FROM|INSERT INTO</match>
+    <description>Possible SQL injection attempt detected</description>
+    <group>sql_injection,attack</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="100101" level="12">
+    <if_sid>100100</if_sid>
+    <match>OR 1=1|OR '1'='1'|; DROP|xp_cmdshell|EXEC\(|WAITFOR DELAY</match>
+    <description>High confidence SQL injection attack detected</description>
+    <group>sql_injection,attack,pci_dss_6.5.1</group>
+  </rule>
+
+  <rule id="100102" level="14">
+    <if_sid>100101</if_sid>
+    <frequency>3</frequency>
+    <timeframe>60</timeframe>
+    <description>Multiple SQL injection attempts from same source</description>
+    <group>sql_injection,attack,persistent_threat</group>
+  </rule>
+
+  <!-- XSS Detection Rules -->
+  <rule id="100200" level="9">
+    <decoded_as>json</decoded_as>
+    <regex><script|javascript:|onerror=|onclick=|<iframe|<embed|<object</regex>
+    <description>Possible XSS attempt detected</description>
+    <group>xss,attack</group>
+    <mitre>
+      <id>T1189</id>
+    </mitre>
+  </rule>
+
+  <rule id="100201" level="11">
+    <if_sid>100200</if_sid>
+    <match>document.cookie|alert\(|eval\(|window.location</match>
+    <description>High confidence XSS attack detected</description>
+    <group>xss,attack,pci_dss_6.5.7</group>
+  </rule>
+
+  <!-- Authentication and Authorization Rules -->
+  <rule id="100300" level="5">
+    <decoded_as>json</decoded_as>
+    <match>401|Unauthorized|Authentication failed|Invalid credentials</match>
+    <description>Authentication failure detected</description>
+    <group>authentication_failed</group>
+  </rule>
+
+  <rule id="100301" level="8">
+    <if_sid>100300</if_sid>
+    <frequency>5</frequency>
+    <timeframe>120</timeframe>
+    <description>Multiple authentication failures from same source</description>
+    <group>authentication_failures,brute_force</group>
+  </rule>
+
+  <rule id="100302" level="10">
+    <if_sid>100301</if_sid>
+    <frequency>10</frequency>
+    <timeframe>300</timeframe>
+    <description>Brute force attack detected</description>
+    <group>authentication_failures,brute_force,attack</group>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <rule id="100303" level="12">
+    <decoded_as>json</decoded_as>
+    <match>JWT.*expired|Invalid token|Token validation failed</match>
+    <frequency>10</frequency>
+    <timeframe>60</timeframe>
+    <description>Multiple JWT validation failures - possible token replay attack</description>
+    <group>authentication,token_abuse,attack</group>
+  </rule>
+
+  <!-- Path Traversal Detection -->
+  <rule id="100400" level="9">
+    <decoded_as>json</decoded_as>
+    <regex>\.\./|\.\.\\\\|%2e%2e%2f|%252e%252e%252f</regex>
+    <description>Path traversal attempt detected</description>
+    <group>path_traversal,attack</group>
+    <mitre>
+      <id>T1083</id>
+    </mitre>
+  </rule>
+
+  <rule id="100401" level="11">
+    <if_sid>100400</if_sid>
+    <match>/etc/passwd|/windows/system32|/proc/self</match>
+    <description>Critical path traversal attempt to system files</description>
+    <group>path_traversal,attack,critical</group>
+  </rule>
+
+  <!-- Command Injection Detection -->
+  <rule id="100500" level="10">
+    <decoded_as>json</decoded_as>
+    <regex>;|\||&|`|\$\(|rm -rf|wget|curl.*http|nc -e</regex>
+    <description>Possible command injection attempt detected</description>
+    <group>command_injection,attack</group>
+    <mitre>
+      <id>T1059</id>
+    </mitre>
+  </rule>
+
+  <!-- API Abuse Detection -->
+  <rule id="100600" level="4">
+    <decoded_as>json</decoded_as>
+    <match>GET /api/|POST /api/|PUT /api/|DELETE /api/</match>
+    <description>API request detected</description>
+    <group>api_request</group>
+  </rule>
+
+  <rule id="100601" level="7">
+    <if_sid>100600</if_sid>
+    <frequency>100</frequency>
+    <timeframe>60</timeframe>
+    <same_source_ip />
+    <description>High volume of API requests from single IP</description>
+    <group>api_abuse,dos</group>
+  </rule>
+
+  <rule id="100602" level="9">
+    <if_sid>100601</if_sid>
+    <frequency>500</frequency>
+    <timeframe>60</timeframe>
+    <description>API DDoS attack detected</description>
+    <group>api_abuse,ddos,attack</group>
+    <mitre>
+      <id>T1499</id>
+    </mitre>
+  </rule>
+
+  <!-- File Upload Security -->
+  <rule id="100700" level="8">
+    <decoded_as>json</decoded_as>
+    <match>multipart/form-data</match>
+    <regex>\.php|\.jsp|\.asp|\.exe|\.sh|\.bat|\.ps1</regex>
+    <description>Suspicious file upload attempt detected</description>
+    <group>file_upload,malicious</group>
+  </rule>
+
+  <rule id="100701" level="10">
+    <if_sid>100700</if_sid>
+    <match>application/x-executable|application/x-sh</match>
+    <description>Executable file upload attempt blocked</description>
+    <group>file_upload,malicious,blocked</group>
+  </rule>
+
+  <!-- Privilege Escalation Detection -->
+  <rule id="100800" level="9">
+    <decoded_as>json</decoded_as>
+    <match>role.*admin|permission.*elevated|sudo|su -|privilege</match>
+    <regex>user.*role.*changed|permission.*modified</regex>
+    <description>Possible privilege escalation attempt</description>
+    <group>privilege_escalation</group>
+    <mitre>
+      <id>T1078</id>
+    </mitre>
+  </rule>
+
+  <!-- Data Exfiltration Detection -->
+  <rule id="100900" level="8">
+    <decoded_as>json</decoded_as>
+    <match>SELECT.*FROM.*users|SELECT.*FROM.*projects|SELECT.*FROM.*financial</match>
+    <regex>LIMIT [0-9]{4,}|OFFSET [0-9]{4,}</regex>
+    <description>Large data query detected - possible data exfiltration</description>
+    <group>data_exfiltration</group>
+  </rule>
+
+  <rule id="100901" level="10">
+    <if_sid>100900</if_sid>
+    <frequency>10</frequency>
+    <timeframe>300</timeframe>
+    <description>Multiple large data queries - data exfiltration in progress</description>
+    <group>data_exfiltration,attack</group>
+    <mitre>
+      <id>T1041</id>
+    </mitre>
+  </rule>
+
+  <!-- CSRF Detection -->
+  <rule id="101000" level="8">
+    <decoded_as>json</decoded_as>
+    <match>Invalid CSRF token|CSRF validation failed|Missing CSRF header</match>
+    <description>CSRF attack attempt detected</description>
+    <group>csrf,attack</group>
+  </rule>
+
+  <!-- Session Hijacking Detection -->
+  <rule id="101100" level="9">
+    <decoded_as>json</decoded_as>
+    <match>Session ID</match>
+    <regex>IP mismatch|User-Agent mismatch|Geolocation change</regex>
+    <description>Possible session hijacking detected</description>
+    <group>session_hijacking,attack</group>
+    <mitre>
+      <id>T1185</id>
+    </mitre>
+  </rule>
+
+  <!-- Container Security -->
+  <rule id="101200" level="7">
+    <decoded_as>json</decoded_as>
+    <match>docker|container|kubernetes|k8s</match>
+    <regex>exec|attach|privileged|cap_add</regex>
+    <description>Container security event detected</description>
+    <group>container_security</group>
+  </rule>
+
+  <rule id="101201" level="10">
+    <if_sid>101200</if_sid>
+    <match>--privileged|CAP_SYS_ADMIN|/var/run/docker.sock</match>
+    <description>High risk container operation detected</description>
+    <group>container_security,high_risk</group>
+  </rule>
+
+  <!-- Business Logic Abuse -->
+  <rule id="101300" level="7">
+    <decoded_as>json</decoded_as>
+    <match>price.*negative|quantity.*-|discount.*100|total.*0</match>
+    <description>Business logic manipulation attempt</description>
+    <group>business_logic,fraud</group>
+  </rule>
+
+  <rule id="101301" level="9">
+    <if_sid>101300</if_sid>
+    <frequency>3</frequency>
+    <timeframe>300</timeframe>
+    <description>Multiple business logic abuse attempts</description>
+    <group>business_logic,fraud,attack</group>
+  </rule>
+
+  <!-- OLGulve Specific Rules -->
+  <rule id="101400" level="8">
+    <decoded_as>json</decoded_as>
+    <match>/api/floor-codes|/api/estimation|/api/projects</match>
+    <regex>DELETE|DROP|TRUNCATE</regex>
+    <description>Destructive operation attempt on critical OLGulve data</description>
+    <group>olgulve,critical,attack</group>
+  </rule>
+
+  <rule id="101401" level="10">
+    <decoded_as>json</decoded_as>
+    <match>/api/financial-overview|/api/accounting</match>
+    <regex>UPDATE.*amount|UPDATE.*price|UPDATE.*cost</regex>
+    <description>Financial data manipulation attempt detected</description>
+    <group>olgulve,financial,fraud</group>
+  </rule>
+
+  <rule id="101402" level="9">
+    <decoded_as>json</decoded_as>
+    <match>/api/documents/upload</match>
+    <regex>\.pdf.*javascript|\.pdf.*eval|\.pdf.*<script</regex>
+    <description>Malicious PDF upload attempt detected</description>
+    <group>olgulve,file_upload,malware</group>
+  </rule>
+
+  <!-- Compliance Violations -->
+  <rule id="101500" level="8">
+    <decoded_as>json</decoded_as>
+    <match>GDPR|PII|personal data|sensitive</match>
+    <regex>exported|downloaded|bulk|SELECT \*</regex>
+    <description>Potential GDPR compliance violation</description>
+    <group>compliance,gdpr,data_protection</group>
+  </rule>
+
+</group>

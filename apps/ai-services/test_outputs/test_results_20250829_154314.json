@@ -1,0 +1,627 @@
+{
+  "timestamp": "20250829_154314",
+  "models_used": {
+    "yolo": true,
+    "sam": true,
+    "floor_classifier": true
+  },
+  "rooms": [
+    {
+      "id": "room_1_25",
+      "type": "bathroom",
+      "polygon": [
+        [
+          180,
+          361
+        ],
+        [
+          181,
+          390
+        ],
+        [
+          220,
+          389
+        ],
+        [
+          219,
+          360
+        ]
+      ],
+      "bbox": {
+        "x": 180,
+        "y": 360,
+        "width": 41,
+        "height": 31
+      },
+      "area_pixels": 1267.0,
+      "area_m2": 0.13,
+      "confidence": 1.016,
+      "center": {
+        "x": 200,
+        "y": 375
+      },
+      "sam_score": 1.016,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_24",
+      "type": "bedroom",
+      "polygon": [
+        [
+          117,
+          350
+        ],
+        [
+          102,
+          363
+        ],
+        [
+          100,
+          380
+        ],
+        [
+          110,
+          397
+        ],
+        [
+          124,
+          400
+        ],
+        [
+          137,
+          389
+        ],
+        [
+          140,
+          370
+        ],
+        [
+          130,
+          353
+        ]
+      ],
+      "bbox": {
+        "x": 100,
+        "y": 350,
+        "width": 41,
+        "height": 51
+      },
+      "area_pixels": 1633.0,
+      "area_m2": 0.16,
+      "confidence": 1.014,
+      "center": {
+        "x": 100,
+        "y": 375
+      },
+      "sam_score": 1.014,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_5",
+      "type": "bathroom",
+      "polygon": [
+        [
+          591,
+          61
+        ],
+        [
+          591,
+          87
+        ],
+        [
+          617,
+          87
+        ],
+        [
+          617,
+          61
+        ]
+      ],
+      "bbox": {
+        "x": 591,
+        "y": 61,
+        "width": 27,
+        "height": 27
+      },
+      "area_pixels": 731.0,
+      "area_m2": 0.07,
+      "confidence": 0.986,
+      "center": {
+        "x": 600,
+        "y": 75
+      },
+      "sam_score": 0.986,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_17",
+      "type": "bathroom",
+      "polygon": [
+        [
+          592,
+          211
+        ],
+        [
+          591,
+          236
+        ],
+        [
+          617,
+          237
+        ],
+        [
+          617,
+          212
+        ]
+      ],
+      "bbox": {
+        "x": 591,
+        "y": 211,
+        "width": 27,
+        "height": 27
+      },
+      "area_pixels": 726.0,
+      "area_m2": 0.07,
+      "confidence": 0.985,
+      "center": {
+        "x": 600,
+        "y": 225
+      },
+      "sam_score": 0.985,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_34",
+      "type": "living_room",
+      "polygon": [
+        [
+          405,
+          304
+        ],
+        [
+          404,
+          545
+        ],
+        [
+          748,
+          545
+        ],
+        [
+          746,
+          303
+        ]
+      ],
+      "bbox": {
+        "x": 404,
+        "y": 303,
+        "width": 345,
+        "height": 243
+      },
+      "area_pixels": 84716.0,
+      "area_m2": 8.47,
+      "confidence": 0.976,
+      "center": {
+        "x": 500,
+        "y": 450
+      },
+      "sam_score": 0.976,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_30",
+      "type": "living_room",
+      "polygon": [
+        [
+          55,
+          304
+        ],
+        [
+          54,
+          547
+        ],
+        [
+          397,
+          545
+        ],
+        [
+          395,
+          303
+        ]
+      ],
+      "bbox": {
+        "x": 54,
+        "y": 303,
+        "width": 344,
+        "height": 245
+      },
+      "area_pixels": 84689.0,
+      "area_m2": 8.47,
+      "confidence": 0.975,
+      "center": {
+        "x": 100,
+        "y": 450
+      },
+      "sam_score": 0.975,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_11",
+      "type": "bathroom",
+      "polygon": [
+        [
+          592,
+          151
+        ],
+        [
+          591,
+          175
+        ],
+        [
+          616,
+          177
+        ],
+        [
+          617,
+          152
+        ]
+      ],
+      "bbox": {
+        "x": 591,
+        "y": 151,
+        "width": 27,
+        "height": 27
+      },
+      "area_pixels": 722.0,
+      "area_m2": 0.07,
+      "confidence": 0.965,
+      "center": {
+        "x": 600,
+        "y": 150
+      },
+      "sam_score": 0.965,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_4",
+      "type": "bathroom",
+      "polygon": [
+        [
+          501,
+          61
+        ],
+        [
+          501,
+          87
+        ],
+        [
+          527,
+          87
+        ],
+        [
+          527,
+          61
+        ]
+      ],
+      "bbox": {
+        "x": 501,
+        "y": 61,
+        "width": 27,
+        "height": 27
+      },
+      "area_pixels": 739.0,
+      "area_m2": 0.07,
+      "confidence": 0.964,
+      "center": {
+        "x": 500,
+        "y": 75
+      },
+      "sam_score": 0.964,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_2",
+      "type": "living_room",
+      "polygon": [
+        [
+          53,
+          57
+        ],
+        [
+          55,
+          297
+        ],
+        [
+          394,
+          295
+        ],
+        [
+          394,
+          55
+        ]
+      ],
+      "bbox": {
+        "x": 53,
+        "y": 55,
+        "width": 342,
+        "height": 243
+      },
+      "area_pixels": 83957.0,
+      "area_m2": 8.4,
+      "confidence": 0.962,
+      "center": {
+        "x": 300,
+        "y": 75
+      },
+      "sam_score": 0.962,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_16",
+      "type": "bathroom",
+      "polygon": [
+        [
+          501,
+          212
+        ],
+        [
+          501,
+          237
+        ],
+        [
+          527,
+          237
+        ],
+        [
+          527,
+          212
+        ]
+      ],
+      "bbox": {
+        "x": 501,
+        "y": 212,
+        "width": 27,
+        "height": 26
+      },
+      "area_pixels": 733.0,
+      "area_m2": 0.07,
+      "confidence": 0.953,
+      "center": {
+        "x": 500,
+        "y": 225
+      },
+      "sam_score": 0.953,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_10",
+      "type": "living_room",
+      "polygon": [
+        [
+          411,
+          55
+        ],
+        [
+          414,
+          298
+        ],
+        [
+          746,
+          296
+        ],
+        [
+          736,
+          54
+        ]
+      ],
+      "bbox": {
+        "x": 411,
+        "y": 54,
+        "width": 336,
+        "height": 245
+      },
+      "area_pixels": 82382.0,
+      "area_m2": 8.24,
+      "confidence": 0.936,
+      "center": {
+        "x": 500,
+        "y": 150
+      },
+      "sam_score": 0.936,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_19",
+      "type": "living_room",
+      "polygon": [
+        [
+          54,
+          52
+        ],
+        [
+          52,
+          549
+        ],
+        [
+          748,
+          548
+        ],
+        [
+          742,
+          52
+        ],
+        [
+          739,
+          297
+        ],
+        [
+          520,
+          308
+        ],
+        [
+          687,
+          407
+        ],
+        [
+          621,
+          537
+        ],
+        [
+          412,
+          523
+        ],
+        [
+          409,
+          56
+        ]
+      ],
+      "bbox": {
+        "x": 52,
+        "y": 52,
+        "width": 697,
+        "height": 498
+      },
+      "area_pixels": 214118.0,
+      "area_m2": 21.41,
+      "confidence": 0.829,
+      "center": {
+        "x": 200,
+        "y": 300
+      },
+      "sam_score": 0.829,
+      "detection_method": "grid_point"
+    },
+    {
+      "id": "room_1_23",
+      "type": "living_room",
+      "polygon": [
+        [
+          742,
+          52
+        ],
+        [
+          404,
+          57
+        ],
+        [
+          712,
+          127
+        ],
+        [
+          407,
+          162
+        ],
+        [
+          402,
+          547
+        ],
+        [
+          749,
+          548
+        ]
+      ],
+      "bbox": {
+        "x": 402,
+        "y": 52,
+        "width": 348,
+        "height": 497
+      },
+      "area_pixels": 148323.0,
+      "area_m2": 14.83,
+      "confidence": 0.807,
+      "center": {
+        "x": 600,
+        "y": 300
+      },
+      "sam_score": 0.807,
+      "detection_method": "grid_point"
+    }
+  ],
+  "objects": [],
+  "floor_detections": [
+    {
+      "room_id": "room_1_25",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_24",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_5",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_17",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_34",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_30",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_11",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_4",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_2",
+      "floor_type": "tile",
+      "danish_name": "fliser",
+      "confidence": 0.5
+    },
+    {
+      "room_id": "room_1_16",
+      "floor_type": "parquet",
+      "danish_name": "parket",
+      "confidence": 0.3
+    },
+    {
+      "room_id": "room_1_10",
+      "floor_type": "tile",
+      "danish_name": "fliser",
+      "confidence": 0.9
+    },
+    {
+      "room_id": "room_1_19",
+      "floor_type": "tile",
+      "danish_name": "fliser",
+      "confidence": 0.9
+    },
+    {
+      "room_id": "room_1_23",
+      "floor_type": "tile",
+      "danish_name": "fliser",
+      "confidence": 0.9
+    }
+  ],
+  "statistics": {
+    "total_rooms": 13,
+    "total_objects": 0,
+    "total_floor_types": 13,
+    "avg_room_confidence": 0.9513846153846154,
+    "avg_object_confidence": 0
+  }
+}

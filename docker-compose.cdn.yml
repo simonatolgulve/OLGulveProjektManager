@@ -1,0 +1,220 @@
+version: '3.8'
+
+services:
+  # CDN Simulation with nginx
+  cdn-proxy:
+    image: nginx:alpine
+    container_name: olgulve-cdn-proxy
+    ports:
+      - "8080:8080"  # CDN simulation port
+      - "8081:8081"  # Edge optimization port
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - cdn-cache:/tmp/nginx-cache
+    depends_on:
+      - web
+      - api
+    environment:
+      - CORS_ORIGIN=http://localhost:3000,http://localhost:8080,http://localhost:8081
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "traefik.enable=false"  # Disable Traefik for CDN simulation
+
+  # Web application
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile.dev
+    container_name: olgulve-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_URL=http://localhost:3333
+      - CDN_URL=http://localhost:8080
+      - NEXT_PUBLIC_CDN_URL=http://localhost:8080
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - api
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # API application
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile.dev
+    container_name: olgulve-api
+    ports:
+      - "3333:3333"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://olgulve:password@postgres:5432/olgulve
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://admin:password@rabbitmq:5672
+      - CDN_BASE_URL=http://cdn-proxy:8080
+      - CDN_ENABLED=true
+    volumes:
+      - ./apps/api:/app
+      - /app/node_modules
+    depends_on:
+      - postgres
+      - redis
+      - rabbitmq
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3333/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # Database
+  postgres:
+    image: postgres:15
+    container_name: olgulve-postgres
+    environment:
+      - POSTGRES_DB=olgulve
+      - POSTGRES_USER=olgulve
+      - POSTGRES_PASSWORD=password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./apps/api/prisma/seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+    ports:
+      - "5432:5432"
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U olgulve -d olgulve"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # Redis for caching
+  redis:
+    image: redis:7-alpine
+    container_name: olgulve-redis
+    command: redis-server --appendonly yes --requirepass password
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "password", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # RabbitMQ for message queuing
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: olgulve-rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=admin
+      - RABBITMQ_DEFAULT_PASS=password
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"  # Management UI
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # AI Services
+  ai-services:
+    build:
+      context: ./apps/ai-services
+      dockerfile: Dockerfile.dev
+    container_name: olgulve-ai-services
+    ports:
+      - "8000:8000"
+    environment:
+      - RABBITMQ_URL=amqp://admin:password@rabbitmq:5672
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=postgresql://olgulve:password@postgres:5432/olgulve
+    volumes:
+      - ./apps/ai-services:/app
+    depends_on:
+      - rabbitmq
+      - redis
+      - postgres
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # CDN Analytics and Monitoring
+  cdn-monitor:
+    image: alpine:latest
+    container_name: olgulve-cdn-monitor
+    command: /bin/sh -c "
+      apk add --no-cache curl jq &&
+      while true; do
+        echo '=== CDN Analytics Report ===' &&
+        curl -s http://api:3333/api/cdn-demo/analytics | jq '.' &&
+        echo '' &&
+        sleep 300
+      done"
+    depends_on:
+      - api
+      - cdn-proxy
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+    driver: local
+  redis-data:
+    driver: local
+  rabbitmq-data:
+    driver: local
+  cdn-cache:
+    driver: local
+
+networks:
+  olgulve-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

@@ -1,0 +1,170 @@
+# Production-optimized NGINX Dockerfile for OL Gulve Load Balancer
+# Security hardened reverse proxy with SSL termination
+
+# Stage 1: NGINX with additional modules
+FROM nginx:1.25-alpine@sha256:2d194184b067db3598771b4cf326cfe6ad5051937ba2cc83222d94d4155f9853 AS nginx-base
+
+# Security: Install security updates and essential tools
+RUN apk add --no-cache \
+    curl \
+    ca-certificates \
+    openssl \
+    tzdata \
+    tini \
+    # Tools for SSL certificate management
+    certbot \
+    certbot-nginx \
+    # Security scanning tools
+    && apk upgrade --no-cache \
+    && rm -rf /var/cache/apk/* /tmp/* /var/tmp/*
+
+# Stage 2: Configuration and security hardening
+FROM nginx-base AS production
+
+# Security: Create non-root user for nginx worker processes
+RUN addgroup -g 10001 -S nginx-worker \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G nginx-worker nginx-worker
+
+# Create necessary directories with proper ownership
+RUN mkdir -p \
+        /var/cache/nginx \
+        /var/log/nginx \
+        /var/run/nginx \
+        /etc/nginx/ssl/certs \
+        /etc/nginx/ssl/private \
+        /etc/nginx/conf.d \
+        /var/www/certbot \
+        /usr/share/nginx/html \
+    && chown -R nginx-worker:nginx-worker \
+        /var/cache/nginx \
+        /var/log/nginx \
+        /var/run/nginx \
+    && chown -R root:nginx-worker \
+        /etc/nginx/ssl \
+    && chmod 750 /etc/nginx/ssl/private \
+    && chmod 755 /etc/nginx/ssl/certs
+
+# Copy optimized NGINX configuration
+COPY --chown=root:root nginx.conf /etc/nginx/nginx.conf
+COPY --chown=root:root conf.d/ /etc/nginx/conf.d/
+
+# Copy custom error pages
+COPY --chown=root:root html/ /usr/share/nginx/html/
+
+# Create SSL configuration template
+RUN cat > /etc/nginx/conf.d/ssl-params.conf << 'EOF'
+# Modern SSL/TLS configuration
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_prefer_server_ciphers off;
+ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384;
+
+# SSL session optimization
+ssl_session_cache shared:SSL:50m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;
+
+# OCSP stapling
+ssl_stapling on;
+ssl_stapling_verify on;
+resolver 1.1.1.1 1.0.0.1 8.8.8.8 8.8.4.4 valid=300s;
+resolver_timeout 5s;
+
+# Security headers
+add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-XSS-Protection "1; mode=block" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self';" always;
+EOF
+
+# Security: Set proper file permissions
+RUN find /etc/nginx -type f -exec chmod 644 {} \; \
+    && find /etc/nginx -type d -exec chmod 755 {} \; \
+    && chmod 644 /etc/nginx/nginx.conf \
+    && chmod -R 644 /etc/nginx/conf.d/* \
+    && chmod 755 /usr/share/nginx/html
+
+# Create startup script for SSL certificate management
+RUN cat > /docker-entrypoint.d/20-ssl-setup.sh << 'EOF'
+#!/bin/sh
+set -e
+
+# Create self-signed certificates if none exist (for development/testing)
+if [ ! -f "/etc/nginx/ssl/certs/cert.pem" ] || [ ! -f "/etc/nginx/ssl/private/key.pem" ]; then
+    echo "Creating self-signed SSL certificates..."
+    openssl req -x509 -nodes -days 365 -newkey rsa:4096 \
+        -keyout /etc/nginx/ssl/private/key.pem \
+        -out /etc/nginx/ssl/certs/cert.pem \
+        -subj "/C=NO/ST=Oslo/L=Oslo/O=OL Gulve/OU=IT Department/CN=localhost"
+    
+    # Create DH parameters if they don't exist
+    if [ ! -f "/etc/nginx/ssl/certs/dhparam.pem" ]; then
+        echo "Generating DH parameters (this may take a while)..."
+        openssl dhparam -out /etc/nginx/ssl/certs/dhparam.pem 2048
+    fi
+fi
+
+# Set proper permissions
+chown root:nginx-worker /etc/nginx/ssl/private/key.pem
+chmod 640 /etc/nginx/ssl/private/key.pem
+chown root:root /etc/nginx/ssl/certs/cert.pem
+chmod 644 /etc/nginx/ssl/certs/cert.pem
+
+echo "SSL setup completed"
+EOF
+
+RUN chmod +x /docker-entrypoint.d/20-ssl-setup.sh
+
+# Create log rotation script
+RUN cat > /etc/logrotate.d/nginx << 'EOF'
+/var/log/nginx/*.log {
+    daily
+    missingok
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0644 nginx-worker nginx-worker
+    sharedscripts
+    postrotate
+        if [ -f /var/run/nginx.pid ]; then
+            kill -USR1 `cat /var/run/nginx.pid`
+        fi
+    endscript
+}
+EOF
+
+# Environment variables for configuration
+ENV NGINX_WORKER_PROCESSES=auto \
+    NGINX_WORKER_CONNECTIONS=2048 \
+    NGINX_CLIENT_MAX_BODY_SIZE=100m \
+    NGINX_GZIP=on \
+    SSL_CERT_PATH=/etc/nginx/ssl/certs \
+    SSL_KEY_PATH=/etc/nginx/ssl/private
+
+# Expose ports
+EXPOSE 80 443
+
+# Health check for NGINX
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost/health || exit 1
+
+# Security: Use tini as PID 1
+ENTRYPOINT ["tini", "-g", "--"]
+
+# Start NGINX in foreground
+CMD ["nginx", "-g", "daemon off;"]
+
+# Metadata labels for monitoring and management
+LABEL maintainer="OL Gulve <dev@olgulve.no>" \
+      version="1.0.0" \
+      description="Production NGINX Load Balancer with SSL" \
+      org.opencontainers.image.title="OL Gulve NGINX Proxy" \
+      org.opencontainers.image.description="NGINX reverse proxy with SSL termination and security hardening" \
+      org.opencontainers.image.vendor="OL Gulve" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/olgulve/projektmanager" \
+      security.scan="enabled" \
+      security.ssl="enabled" \
+      proxy.type="reverse-proxy"

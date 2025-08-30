@@ -1,0 +1,217 @@
+# Filebeat configuration for OLGulve Project Manager
+# Collects logs from all containers and applications
+
+filebeat.inputs:
+  # Docker container logs
+  - type: container
+    enabled: true
+    paths:
+      - '/var/lib/docker/containers/*/*.log'
+    
+    # Container metadata
+    processors:
+      - add_docker_metadata:
+          host: "unix:///var/run/docker.sock"
+          match_fields: ["container.id"]
+          match_pids: ["process.pid"]
+          match_source: true
+          match_source_index: 4
+          match_short_id: false
+          cleanup_timeout: 60s
+          
+      # Add Kubernetes metadata if available
+      - add_kubernetes_metadata:
+          host: ${NODE_NAME}
+          matchers:
+          - logs_path:
+              logs_path: "/var/log/containers/"
+    
+    # Multiline configuration for stack traces
+    multiline.pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+    multiline.negate: true
+    multiline.match: after
+    multiline.timeout: 5s
+    
+    # Fields to add
+    fields:
+      environment: production
+      platform: olgulve
+    fields_under_root: false
+    
+    # Include container metadata
+    include_lines: ['^.*']
+    exclude_lines: ['^DBG:', '^TRACE:']
+    
+    # JSON parsing for structured logs
+    json.keys_under_root: false
+    json.add_error_key: true
+    json.message_key: message
+
+  # Application-specific log files
+  - type: log
+    enabled: true
+    paths:
+      - '/app/api/logs/*.log'
+      - '/app/web/logs/*.log'
+      - '/app/ai-services/logs/*.log'
+    
+    # Service identification based on path
+    processors:
+      - script:
+          lang: javascript
+          id: service_identification
+          source: >
+            function process(event) {
+              var source = event.Get("log.file.path");
+              if (source.indexOf("/api/") !== -1) {
+                event.Put("service.name", "api");
+                event.Put("service.type", "backend");
+              } else if (source.indexOf("/web/") !== -1) {
+                event.Put("service.name", "web");
+                event.Put("service.type", "frontend");
+              } else if (source.indexOf("/ai-services/") !== -1) {
+                event.Put("service.name", "ai-services");
+                event.Put("service.type", "ml");
+              }
+            }
+    
+    fields:
+      log_type: application
+    fields_under_root: false
+    
+    # Multiline for stack traces
+    multiline.pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+    multiline.negate: true
+    multiline.match: after
+
+  # System logs
+  - type: log
+    enabled: true
+    paths:
+      - '/var/log/syslog'
+      - '/var/log/messages'
+      - '/var/log/auth.log'
+      - '/var/log/nginx/*.log'
+    
+    fields:
+      log_type: system
+    fields_under_root: false
+    
+    # Different processors for different log types
+    processors:
+      - script:
+          lang: javascript
+          id: system_log_classification
+          source: >
+            function process(event) {
+              var source = event.Get("log.file.path");
+              if (source.indexOf("nginx") !== -1) {
+                event.Put("service.name", "nginx");
+                event.Put("service.type", "proxy");
+              } else if (source.indexOf("auth.log") !== -1) {
+                event.Put("service.name", "system-auth");
+                event.Put("service.type", "security");
+              } else {
+                event.Put("service.name", "system");
+                event.Put("service.type", "infrastructure");
+              }
+            }
+
+# Filebeat modules
+filebeat.config.modules:
+  path: ${path.config}/modules.d/*.yml
+  reload.enabled: true
+  reload.period: 10s
+
+# Global processors
+processors:
+  # Add hostname
+  - add_host_metadata:
+      when.not.contains.tags: forwarded
+      
+  # Add process metadata
+  - add_process_metadata:
+      match_pids: [system.process.ppid]
+      target: system.process.parent
+      
+  # Timestamp processing
+  - timestamp:
+      field: '@timestamp'
+      layouts:
+        - '2006-01-02T15:04:05.000Z'
+        - '2006-01-02T15:04:05Z'
+        - '2006-01-02 15:04:05'
+      test:
+        - '2023-08-23T10:30:45.123Z'
+        
+  # Drop empty messages
+  - drop_event:
+      when:
+        equals:
+          message: ""
+
+# Output configuration
+output.logstash:
+  hosts: ["logstash:5044"]
+  
+  # Load balancing
+  loadbalance: true
+  
+  # Compression
+  compression_level: 3
+  
+  # Bulk settings
+  bulk_max_size: 1024
+  
+  # Worker settings
+  worker: 2
+  
+  # TTL for events
+  ttl: 30s
+  
+  # Pipelining
+  pipelining: 2
+
+# Alternative direct Elasticsearch output (comment out logstash output to use)
+# output.elasticsearch:
+#   hosts: ["elasticsearch:9200"]
+#   protocol: "http"
+#   username: ""
+#   password: ""
+#   
+#   # Index strategy
+#   index: "filebeat-olgulve-%{[agent.version]}-%{+yyyy.MM.dd}"
+#   
+#   # Template settings
+#   template.enabled: true
+#   template.pattern: "filebeat-olgulve-*"
+#   template.settings:
+#     index.number_of_shards: 1
+#     index.number_of_replicas: 1
+#   
+#   # ILM settings
+#   ilm.enabled: true
+#   ilm.rollover_alias: "filebeat-olgulve"
+#   ilm.pattern: "{now/d}-000001"
+
+# Logging configuration
+logging.level: info
+logging.to_files: true
+logging.files:
+  path: /usr/share/filebeat/logs
+  name: filebeat
+  keepfiles: 7
+  permissions: 0600
+
+# Monitoring
+monitoring.enabled: true
+monitoring.elasticsearch:
+  hosts: ["elasticsearch:9200"]
+
+# HTTP endpoint for metrics
+http.enabled: true
+http.host: "0.0.0.0"
+http.port: 5066
+
+# X-Pack settings
+xpack.monitoring.enabled: false

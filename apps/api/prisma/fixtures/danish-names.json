@@ -1,0 +1,24 @@
+{
+  "firstNames": [
+    "Lars", "Mette", "Jens", "Anne", "Michael", "Camilla", "Peter", "Lene", 
+    "Thomas", "Susanne", "Henrik", "Kirsten", "Martin", "Helle", "Søren",
+    "Pia", "Anders", "Bente", "Jesper", "Lone", "Niels", "Bodil", "Kim",
+    "Inge", "Jan", "Dorte", "Ole", "Marianne", "Finn", "Birthe", "Erik",
+    "Gitte", "Hans", "Lis", "Bent", "Jette", "Klaus", "Birte", "Torben",
+    "Grethe", "Poul", "Lisbeth", "Johnny", "Ulla", "Bo", "Inge", "Dennis",
+    "Tina", "Claus", "Charlotte", "Mads", "Louise", "Kasper", "Maria",
+    "Christian", "Emma", "Rasmus", "Julie", "Andreas", "Sarah", "Jakob",
+    "Maja", "Mathias", "Sofie", "Simon", "Ida", "Frederik", "Clara"
+  ],
+  "lastNames": [
+    "Hansen", "Nielsen", "Jensen", "Andersen", "Petersen", "Christensen",
+    "Larsen", "Sørensen", "Rasmussen", "Jørgensen", "Pedersen", "Madsen",
+    "Kristensen", "Olsen", "Thomsen", "Christiansen", "Poulsen", "Johansen",
+    "Møller", "Mortensen", "Knudsen", "Lund", "Schmidt", "Eriksen",
+    "Holm", "Simonsen", "Jakobsen", "Olesen", "Frederiksen", "Svendsen",
+    "Berg", "Dahl", "Vestergaard", "Søndergaard", "Østergaard", "Nygaard",
+    "Mikkelsen", "Danielsen", "Bech", "Leth", "Bendtsen", "Bundgaard",
+    "Hedegaard", "Schou", "Thygesen", "Linde", "Bang", "Høgh",
+    "Kofoed", "Winther", "Dall", "Ravn", "Skov", "Fog"
+  ]
+}

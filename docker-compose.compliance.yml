@@ -1,0 +1,314 @@
+
+services:
+  # Elasticsearch for log aggregation and search (using different port to avoid conflict)
+  elasticsearch-compliance:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: olgulve-elasticsearch-compliance
+    restart: unless-stopped
+    environment:
+      - node.name=elasticsearch-compliance
+      - cluster.name=olgulve-compliance-logs
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - xpack.security.enabled=false
+      - xpack.license.self_generated.type=basic
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - elasticsearch_compliance_data:/usr/share/elasticsearch/data
+    ports:
+      - "9201:9200"  # Different port to avoid conflict with monitoring elasticsearch
+    networks:
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9200/_cluster/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Kibana for log visualization and analysis (using different port)
+  kibana-compliance:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: olgulve-kibana-compliance
+    restart: unless-stopped
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch-compliance:9200
+      - SERVER_NAME=kibana-compliance
+      - SERVER_HOST=0.0.0.0
+      - LOGGING_ROOT_LEVEL=warn
+    ports:
+      - "5602:5601"  # Different port to avoid conflict
+    networks:
+      - olgulve-network
+    depends_on:
+      elasticsearch-compliance:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5601/api/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Logstash for log processing and enrichment
+  logstash-compliance:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: olgulve-logstash-compliance
+    restart: unless-stopped
+    environment:
+      - "LS_JAVA_OPTS=-Xmx512m -Xms512m"
+      - "ELASTICSEARCH_HOST=elasticsearch-compliance:9200"
+    volumes:
+      - ./infrastructure/logging/logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./infrastructure/logging/logstash/config:/usr/share/logstash/config:ro
+      - /var/log/olgulve:/var/log/olgulve:ro
+    ports:
+      - "5045:5044" # Different port - Beats input
+      - "5001:5000" # Different port - TCP input
+      - "9601:9600" # Different port - Logstash monitoring
+    networks:
+      - olgulve-network
+    depends_on:
+      elasticsearch-compliance:
+        condition: service_healthy
+    profiles:
+      - with-logging
+
+  # Filebeat for log shipping
+  filebeat-compliance:
+    image: docker.elastic.co/beats/filebeat:8.11.0
+    container_name: olgulve-filebeat-compliance
+    restart: unless-stopped
+    user: root
+    volumes:
+      - ./infrastructure/logging/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/log/olgulve:/var/log/olgulve:ro
+      - filebeat_compliance_data:/usr/share/filebeat/data
+    environment:
+      - ELASTICSEARCH_HOST=elasticsearch-compliance:9200
+      - KIBANA_HOST=kibana-compliance:5601
+    networks:
+      - olgulve-network
+    depends_on:
+      elasticsearch-compliance:
+        condition: service_healthy
+    profiles:
+      - with-logging
+
+  # Metricbeat for system metrics
+  metricbeat-compliance:
+    image: docker.elastic.co/beats/metricbeat:8.11.0
+    container_name: olgulve-metricbeat-compliance
+    restart: unless-stopped
+    user: root
+    volumes:
+      - ./infrastructure/logging/metricbeat/metricbeat.yml:/usr/share/metricbeat/metricbeat.yml:ro
+      - /proc:/hostfs/proc:ro
+      - /sys/fs/cgroup:/hostfs/sys/fs/cgroup:ro
+      - /:/hostfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - metricbeat_compliance_data:/usr/share/metricbeat/data
+    environment:
+      - ELASTICSEARCH_HOST=elasticsearch-compliance:9200
+      - KIBANA_HOST=kibana-compliance:5601
+    networks:
+      - olgulve-network
+    depends_on:
+      elasticsearch-compliance:
+        condition: service_healthy
+    profiles:
+      - with-logging
+
+  # Auditbeat for security events
+  auditbeat-compliance:
+    image: docker.elastic.co/beats/auditbeat:8.11.0
+    container_name: olgulve-auditbeat-compliance
+    restart: unless-stopped
+    user: root
+    pid: host
+    cap_add:
+      - AUDIT_CONTROL
+      - AUDIT_READ
+    volumes:
+      - ./infrastructure/logging/auditbeat/auditbeat.yml:/usr/share/auditbeat/auditbeat.yml:ro
+      - auditbeat_compliance_data:/usr/share/auditbeat/data
+    environment:
+      - ELASTICSEARCH_HOST=elasticsearch-compliance:9200
+      - KIBANA_HOST=kibana-compliance:5601
+    networks:
+      - olgulve-network
+    depends_on:
+      elasticsearch-compliance:
+        condition: service_healthy
+    profiles:
+      - with-security
+
+  # Wazuh manager for security monitoring
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.7.0
+    container_name: olgulve-wazuh-manager
+    restart: unless-stopped
+    environment:
+      - INDEXER_URL=https://wazuh-indexer:9200
+      - INDEXER_USERNAME=admin
+      - INDEXER_PASSWORD=SecretPassword
+      - FILEBEAT_SSL_VERIFICATION_MODE=full
+      - SSL_CERTIFICATE_AUTHORITIES=/etc/ssl/root-ca.pem
+      - SSL_CERTIFICATE=/etc/ssl/filebeat.pem
+      - SSL_KEY=/etc/ssl/filebeat.key
+    volumes:
+      - wazuh_api_configuration:/var/ossec/api/configuration
+      - wazuh_etc:/var/ossec/etc
+      - wazuh_logs:/var/ossec/logs
+      - wazuh_queue:/var/ossec/queue
+      - wazuh_var_multigroups:/var/ossec/var/multigroups
+      - wazuh_integrations:/var/ossec/integrations
+      - wazuh_active_response:/var/ossec/active-response/bin
+      - wazuh_agentless:/var/ossec/agentless
+      - wazuh_wodles:/var/ossec/wodles
+      - filebeat_etc:/etc/filebeat
+      - filebeat_var:/var/lib/filebeat
+    ports:
+      - "1514:1514/udp" # Wazuh agents
+      - "1515:1515"     # Agent enrollment
+      - "55000:55000"   # Wazuh API
+    networks:
+      - olgulve-network
+    profiles:
+      - with-security
+
+  # Wazuh indexer (OpenSearch) - using different port
+  wazuh-indexer:
+    image: wazuh/wazuh-indexer:4.7.0
+    container_name: olgulve-wazuh-indexer
+    restart: unless-stopped
+    environment:
+      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
+      - "bootstrap.memory_lock=true"
+      - "discovery.type=single-node"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - wazuh_indexer_data:/var/lib/wazuh-indexer
+    ports:
+      - "9202:9200"  # Different port to avoid conflicts
+    networks:
+      - olgulve-network
+    profiles:
+      - with-security
+
+  # Wazuh dashboard - using different port
+  wazuh-dashboard:
+    image: wazuh/wazuh-dashboard:4.7.0
+    container_name: olgulve-wazuh-dashboard
+    restart: unless-stopped
+    environment:
+      - INDEXER_USERNAME=admin
+      - INDEXER_PASSWORD=SecretPassword
+      - WAZUH_API_URL=https://wazuh-manager
+      - DASHBOARD_USERNAME=kibanaserver
+      - DASHBOARD_PASSWORD=kibanaserver
+    ports:
+      - "5603:5601"  # Different port to avoid conflicts
+    networks:
+      - olgulve-network
+    depends_on:
+      - wazuh-indexer
+    profiles:
+      - with-security
+
+  # Log Retention Manager
+  log-retention-manager:
+    build: ./infrastructure/logging/retention-manager
+    container_name: olgulve-log-retention
+    restart: unless-stopped
+    environment:
+      - ELASTICSEARCH_URL=http://elasticsearch-compliance:9200
+      - RETENTION_POLICY_AUDIT=2555    # 7 years for audit logs
+      - RETENTION_POLICY_FINANCIAL=2555 # 7 years for financial logs
+      - RETENTION_POLICY_PERSONAL=1095  # 3 years for personal data logs
+      - RETENTION_POLICY_SYSTEM=365     # 1 year for system logs
+      - S3_BUCKET=${LOG_ARCHIVE_S3_BUCKET}
+    volumes:
+      - /var/log/olgulve:/var/log/olgulve
+      - log_archives:/app/archives
+    networks:
+      - olgulve-network
+    depends_on:
+      - elasticsearch-compliance
+    profiles:
+      - with-logging
+
+  # Security Event Monitor
+  security-monitor:
+    build: ./infrastructure/security/monitor
+    container_name: olgulve-security-monitor
+    restart: unless-stopped
+    environment:
+      - ELASTICSEARCH_URL=http://elasticsearch-compliance:9200
+      - WAZUH_API_URL=https://wazuh-manager:55000
+      - WAZUH_API_USER=wazuh
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD}
+      - ALERT_WEBHOOK=${SECURITY_ALERT_WEBHOOK}
+      - SLACK_WEBHOOK=${SECURITY_SLACK_WEBHOOK}
+    volumes:
+      - security_rules:/app/rules
+      - /var/log/olgulve:/app/logs:ro
+    networks:
+      - olgulve-network
+    depends_on:
+      - elasticsearch-compliance
+      # wazuh-manager dependency handled by startup script
+    profiles:
+      - with-security
+
+volumes:
+  elasticsearch_compliance_data:
+    name: olgulve-elasticsearch-compliance-data
+  filebeat_compliance_data:
+    name: olgulve-filebeat-compliance-data
+  metricbeat_compliance_data:
+    name: olgulve-metricbeat-compliance-data
+  auditbeat_compliance_data:
+    name: olgulve-auditbeat-compliance-data
+  wazuh_api_configuration:
+    name: olgulve-wazuh-api-config
+  wazuh_etc:
+    name: olgulve-wazuh-etc
+  wazuh_logs:
+    name: olgulve-wazuh-logs
+  wazuh_queue:
+    name: olgulve-wazuh-queue
+  wazuh_var_multigroups:
+    name: olgulve-wazuh-multigroups
+  wazuh_integrations:
+    name: olgulve-wazuh-integrations
+  wazuh_active_response:
+    name: olgulve-wazuh-active-response
+  wazuh_agentless:
+    name: olgulve-wazuh-agentless
+  wazuh_wodles:
+    name: olgulve-wazuh-wodles
+  filebeat_etc:
+    name: olgulve-filebeat-etc
+  filebeat_var:
+    name: olgulve-filebeat-var
+  wazuh_indexer_data:
+    name: olgulve-wazuh-indexer-data
+  log_archives:
+    name: olgulve-log-archives
+  security_rules:
+    name: olgulve-security-rules
+
+networks:
+  olgulve-network:
+    driver: bridge

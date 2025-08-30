@@ -1,0 +1,228 @@
+# BlackBox Exporter configuration for OLGulve Project Manager
+# External monitoring and health checks
+
+modules:
+  # HTTP health checks
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200, 201, 202]
+      valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      follow_redirects: true
+      max_redirects: 3
+      fail_if_ssl: false
+      fail_if_not_ssl: false
+      tls_config:
+        insecure_skip_verify: false
+      preferred_ip_protocol: "ip4"
+      ip_protocol_fallback: true
+      headers:
+        User-Agent: "OLGulve-BlackBox-Exporter"
+        Accept: "*/*"
+
+  # HTTP POST health checks
+  http_post_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      method: POST
+      headers:
+        Content-Type: application/json
+      body: '{"health": "check"}'
+      valid_status_codes: [200, 201, 204]
+
+  # HTTPS with certificate validation
+  http_2xx_tls:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      tls_config:
+        insecure_skip_verify: false
+      valid_status_codes: [200]
+      fail_if_not_ssl: true
+
+  # HTTP API health checks with authentication
+  http_api_auth:
+    prober: http
+    timeout: 15s
+    http:
+      method: GET
+      headers:
+        Authorization: "Bearer ${API_TOKEN}"
+        Content-Type: "application/json"
+      valid_status_codes: [200, 201]
+      fail_if_body_not_matches_regexp:
+        - ".*healthy.*"
+        - ".*status.*ok.*"
+
+  # Database connection checks
+  tcp_postgres:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      query_response:
+        - expect: "^\\x00\\x00\\x00\\x08"
+        - send: "\\x00\\x00\\x00\\x08\\x04\\xd2\\x16/"
+      tls: false
+      protocol: "tcp"
+      preferred_ip_protocol: "ip4"
+
+  # Redis connection checks
+  tcp_redis:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      query_response:
+        - send: "*1\r\n$4\r\nPING\r\n"
+        - expect: "^\\+PONG"
+      tls: false
+
+  # RabbitMQ Management API
+  http_rabbitmq_mgmt:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      basic_auth:
+        username: "${RABBITMQ_USER}"
+        password: "${RABBITMQ_PASSWORD}"
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp:
+        - ".*running.*"
+
+  # MinIO health check
+  http_minio_health:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp:
+        - ".*Healthy.*"
+
+  # DNS resolution checks
+  dns_google:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: "google.com"
+      query_type: "A"
+      valid_rcodes:
+        - NOERROR
+      validate_answer_rrs:
+        fail_if_matches_regexp:
+          - ".*127\\.0\\.0\\.1"
+        fail_if_not_matches_regexp:
+          - ".*8\\.8\\.8\\.8.*"
+
+  # SSL certificate expiry checks
+  tls_expiry:
+    prober: tcp
+    timeout: 10s
+    tcp:
+      tls: true
+      tls_config:
+        insecure_skip_verify: false
+      query_response:
+        - expect: "^HTTP/1.1 200 OK"
+        - send: "GET / HTTP/1.1\r\nHost: ${target}\r\nConnection: close\r\n\r\n"
+
+  # ICMP ping checks
+  icmp_ping:
+    prober: icmp
+    timeout: 5s
+    icmp:
+      preferred_ip_protocol: "ip4"
+      source_ip_address: ""
+      payload_size: 64
+
+  # Custom health check for OLGulve API
+  olgulve_api_health:
+    prober: http
+    timeout: 15s
+    http:
+      method: GET
+      headers:
+        User-Agent: "OLGulve-Health-Monitor"
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp:
+        - ".*status.*healthy.*"
+        - ".*database.*connected.*"
+        - ".*redis.*connected.*"
+      fail_if_body_matches_regexp:
+        - ".*error.*"
+        - ".*failed.*"
+        - ".*unavailable.*"
+
+  # Custom health check for AI services
+  olgulve_ai_health:
+    prober: http
+    timeout: 30s
+    http:
+      method: GET
+      headers:
+        User-Agent: "OLGulve-AI-Health-Monitor"
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp:
+        - ".*models.*loaded.*"
+        - ".*queue.*healthy.*"
+      fail_if_body_matches_regexp:
+        - ".*model.*failed.*"
+        - ".*queue.*stuck.*"
+
+  # Load balancer health check
+  http_load_balancer:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      headers:
+        User-Agent: "OLGulve-LB-Monitor"
+      valid_status_codes: [200, 301, 302]
+      follow_redirects: false
+
+  # WebSocket health check
+  websocket_check:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      headers:
+        Upgrade: websocket
+        Connection: Upgrade
+        Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
+        Sec-WebSocket-Version: "13"
+      valid_status_codes: [101]
+
+# Global configuration
+global:
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+
+# Alerting integration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+# Optional: Custom blackbox metrics
+custom_metrics:
+  # Response time histogram
+  - name: blackbox_http_duration_seconds
+    help: "Duration of HTTP requests"
+    type: histogram
+    buckets: [0.1, 0.5, 1.0, 2.0, 5.0, 10.0]
+  
+  # SSL certificate expiry
+  - name: blackbox_ssl_cert_expiry_days
+    help: "Days until SSL certificate expires"
+    type: gauge
+    
+  # DNS resolution time
+  - name: blackbox_dns_lookup_duration_seconds
+    help: "DNS lookup duration in seconds"
+    type: histogram
+    buckets: [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1.0]

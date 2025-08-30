@@ -1,0 +1,268 @@
+// Data Annotation System Models
+
+model AnnotationProject {
+  id                String                  @id @default(cuid())
+  name              String
+  description       String?
+  type              AnnotationType          @default(FLOOR_PLAN)
+  status            AnnotationProjectStatus @default(ACTIVE)
+  targetAccuracy    Float?                  @default(0.95)
+  consensusThreshold Int                   @default(2)
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  creatorId         String
+  
+  creator           User                    @relation("AnnotationProjectCreator", fields: [creatorId], references: [id])
+  tasks             AnnotationTask[]
+  assignments       AnnotationAssignment[]
+  metrics           AnnotationProjectMetrics[]
+  exports           AnnotationExport[]      @relation("ProjectExports")
+  
+  @@index([status])
+  @@index([type])
+  @@map("annotation_projects")
+}
+
+model AnnotationTask {
+  id                String                  @id @default(cuid())
+  projectId         String
+  documentId        String
+  name              String
+  description       String?
+  priority          AnnotationPriority      @default(MEDIUM)
+  status            AnnotationTaskStatus    @default(PENDING)
+  dueDate           DateTime?
+  requiresConsensus Boolean                 @default(true)
+  minAnnotations    Int                     @default(2)
+  maxAnnotations    Int                     @default(5)
+  activeLearningSeed Boolean               @default(false)
+  confidenceThreshold Float?               @default(0.8)
+  metadata          Json?                   // Task-specific config
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  
+  project           AnnotationProject       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  document          Document                @relation("DocumentAnnotationTasks", fields: [documentId], references: [id], onDelete: Cascade)
+  assignments       AnnotationAssignment[]
+  annotations       Annotation[]
+  agreements        AnnotationAgreement[]
+  
+  @@index([projectId])
+  @@index([documentId])
+  @@index([status])
+  @@index([priority])
+  @@index([activeLearningSeed])
+  @@map("annotation_tasks")
+}
+
+model AnnotationAssignment {
+  id                String                  @id @default(cuid())
+  taskId            String
+  projectId         String
+  annotatorId       String
+  status            AssignmentStatus        @default(ASSIGNED)
+  assignedAt        DateTime                @default(now())
+  startedAt         DateTime?
+  completedAt       DateTime?
+  timeSpent         Int?                    // seconds
+  qualityScore      Float?                  // 0-1
+  notes             String?
+  
+  task              AnnotationTask          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  project           AnnotationProject       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  annotator         User                    @relation("AnnotatorAssignments", fields: [annotatorId], references: [id])
+  annotations       Annotation[]            @relation("AssignmentAnnotations")
+  
+  @@unique([taskId, annotatorId])
+  @@index([annotatorId])
+  @@index([status])
+  @@map("annotation_assignments")
+}
+
+model Annotation {
+  id                String                  @id @default(cuid())
+  taskId            String
+  assignmentId      String?
+  annotatorId       String
+  type              AnnotationElementType
+  data              Json                    // Annotation data (bbox, polygon, text, etc.)
+  confidence        Float?                  @default(1.0)
+  notes             String?
+  isValidated       Boolean                 @default(false)
+  validatedBy       String?
+  validatedAt       DateTime?
+  version           Int                     @default(1)
+  parentId          String?                 // For annotation revisions
+  metadata          Json?                   // Additional annotation metadata
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+  
+  task              AnnotationTask          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  assignment        AnnotationAssignment?   @relation("AssignmentAnnotations", fields: [assignmentId], references: [id])
+  annotator         User                    @relation("UserAnnotations", fields: [annotatorId], references: [id])
+  validator         User?                   @relation("UserValidations", fields: [validatedBy], references: [id])
+  parent            Annotation?             @relation("AnnotationRevisions", fields: [parentId], references: [id])
+  revisions         Annotation[]            @relation("AnnotationRevisions")
+  agreements        AnnotationAgreement[]   @relation("AgreementAnnotations")
+  
+  @@index([taskId])
+  @@index([annotatorId])
+  @@index([type])
+  @@index([isValidated])
+  @@index([createdAt])
+  @@map("annotations")
+}
+
+model AnnotationAgreement {
+  id                String                  @id @default(cuid())
+  taskId            String
+  annotationType    AnnotationElementType
+  agreementLevel    AgreementLevel
+  confidence        Float                   @default(0)
+  iouScore          Float?                  // Intersection over Union for bbox/polygon
+  consensusData     Json?                   // Merged annotation data
+  participantCount  Int                     @default(0)
+  notes             String?
+  createdAt         DateTime                @default(now())
+  
+  task              AnnotationTask          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  annotations       Annotation[]            @relation("AgreementAnnotations")
+  
+  @@index([taskId])
+  @@index([agreementLevel])
+  @@map("annotation_agreements")
+}
+
+model AnnotationProjectMetrics {
+  id                String                  @id @default(cuid())
+  projectId         String
+  date              DateTime                @default(now())
+  
+  // Task metrics
+  totalTasks        Int                     @default(0)
+  completedTasks    Int                     @default(0)
+  pendingTasks      Int                     @default(0)
+  
+  // Annotation metrics
+  totalAnnotations  Int                     @default(0)
+  validatedAnnotations Int                 @default(0)
+  avgConfidence     Float                   @default(0)
+  
+  // Quality metrics
+  avgAgreementScore Float                   @default(0)
+  interAnnotatorAgreement Float            @default(0)
+  qualityScore      Float                   @default(0)
+  
+  // Performance metrics
+  avgTimePerTask    Float                   @default(0) // minutes
+  throughput        Float                   @default(0) // tasks per day
+  
+  // Active learning metrics
+  uncertaintySamples Int                   @default(0)
+  diversitySamples  Int                     @default(0)
+  modelConfidence   Float?                  @default(0)
+  
+  project           AnnotationProject       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  @@unique([projectId, date])
+  @@index([date])
+  @@map("annotation_project_metrics")
+}
+
+model AnnotationExport {
+  id                String                  @id @default(cuid())
+  projectId         String
+  format            ExportFormat            @default(COCO)
+  status            ExportStatus            @default(PENDING)
+  filePath          String?
+  fileName          String
+  fileSize          Int?
+  includeValidated  Boolean                 @default(true)
+  includeUnvalidated Boolean               @default(false)
+  filterCriteria    Json?                   // Export filters
+  metadata          Json?                   // Export metadata
+  createdAt         DateTime                @default(now())
+  completedAt       DateTime?
+  createdBy         String
+  
+  project           AnnotationProject       @relation("ProjectExports", fields: [projectId], references: [id], onDelete: Cascade)
+  creator           User                    @relation("ExportCreator", fields: [createdBy], references: [id])
+  
+  @@index([projectId])
+  @@index([status])
+  @@map("annotation_exports")
+}
+
+// Enums for Annotation System
+enum AnnotationType {
+  FLOOR_PLAN
+  ROOM_DETECTION
+  MEASUREMENT
+  MATERIAL_CLASSIFICATION
+  DOCUMENT_STRUCTURE
+  TEXT_EXTRACTION
+}
+
+enum AnnotationProjectStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum AnnotationPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum AnnotationTaskStatus {
+  PENDING
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+  CANCELLED
+}
+
+enum AnnotationElementType {
+  BOUNDING_BOX
+  POLYGON
+  POINT
+  LINE
+  TEXT
+  CLASSIFICATION
+  MEASUREMENT
+  ROOM
+  MATERIAL
+}
+
+enum AgreementLevel {
+  HIGH          // >90% agreement
+  MEDIUM        // 70-90% agreement  
+  LOW           // 50-70% agreement
+  CONFLICT      // <50% agreement
+}
+
+enum ExportFormat {
+  COCO          // COCO JSON format
+  YOLO          // YOLO text format
+  PASCAL_VOC    // Pascal VOC XML
+  CSV           // Simple CSV export
+  JSON          // Custom JSON format
+}
+
+enum ExportStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}

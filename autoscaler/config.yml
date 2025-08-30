@@ -1,0 +1,154 @@
+# Auto-scaler configuration for OLGulve services
+prometheus_url: "http://prometheus:9090"
+check_interval: 60  # Check every minute
+default_cooldown_period: 300  # 5 minutes cooldown between scaling actions
+
+# Service-specific configuration
+services:
+  # API Service Configuration
+  olgulve-api:
+    min_replicas: 2
+    max_replicas: 8
+    cpu_target: 70          # Scale up if CPU > 70%
+    memory_target: 80       # Scale up if memory > 80%
+    response_time_target: 500  # Scale up if response time > 500ms
+    scale_up_threshold: 2   # Scale up after 2 consecutive violations
+    scale_down_threshold: 5 # Scale down after 5 consecutive low usage periods
+    cooldown_period: 180    # 3 minutes cooldown for API
+    priority: high
+    
+  # Web Application Configuration  
+  olgulve-web:
+    min_replicas: 2
+    max_replicas: 6
+    cpu_target: 60
+    memory_target: 75
+    response_time_target: 800
+    scale_up_threshold: 2
+    scale_down_threshold: 5
+    cooldown_period: 240    # 4 minutes cooldown for web
+    priority: high
+    
+  # AI Services Configuration
+  olgulve-ai-services:
+    min_replicas: 1
+    max_replicas: 4
+    cpu_target: 80          # AI services can handle higher CPU
+    memory_target: 85
+    response_time_target: 2000  # AI processing takes longer
+    scale_up_threshold: 3   # More conservative scaling for AI
+    scale_down_threshold: 8 # Slow to scale down AI services
+    cooldown_period: 600    # 10 minutes cooldown for AI services
+    priority: medium
+    custom_metrics:
+      - queue_length: 10    # Scale up if processing queue > 10 items
+      - gpu_usage: 90       # Scale up if GPU usage > 90%
+    
+  # Database Connection Pool
+  olgulve-pgbouncer:
+    min_replicas: 2
+    max_replicas: 4
+    cpu_target: 50
+    memory_target: 70
+    scale_up_threshold: 3
+    scale_down_threshold: 6
+    cooldown_period: 400    # 6.7 minutes cooldown
+    priority: high
+    
+  # Redis Cache
+  olgulve-redis:
+    min_replicas: 1
+    max_replicas: 3
+    cpu_target: 60
+    memory_target: 90       # Redis can use high memory
+    scale_up_threshold: 2
+    scale_down_threshold: 7
+    cooldown_period: 300
+    priority: medium
+
+# Scaling policies
+policies:
+  # Emergency scaling - rapid scale up during traffic spikes
+  emergency:
+    enabled: true
+    trigger:
+      response_time_threshold: 2000  # 2 seconds
+      error_rate_threshold: 5        # 5% error rate
+    action:
+      scale_factor: 2  # Double the replicas immediately
+      max_emergency_replicas: 12
+      cooldown_override: 60  # Only 1 minute cooldown in emergency
+      
+  # Peak hours scaling
+  peak_hours:
+    enabled: true
+    schedule:
+      - start: "08:00"
+        end: "18:00"
+        timezone: "Europe/Oslo"
+        scale_factor: 1.5  # 50% more replicas during peak hours
+        
+  # Off-hours scaling  
+  off_hours:
+    enabled: true
+    schedule:
+      - start: "22:00"
+        end: "06:00"
+        timezone: "Europe/Oslo"
+        scale_factor: 0.7  # 30% fewer replicas during off hours
+
+# Circuit breaker configuration
+circuit_breaker:
+  enabled: true
+  failure_threshold: 10      # Open circuit after 10 failures
+  recovery_timeout: 30       # Try to close circuit after 30 seconds
+  success_threshold: 5       # Close circuit after 5 successful requests
+  
+# Health check configuration
+health_checks:
+  enabled: true
+  interval: 30              # Check every 30 seconds
+  timeout: 10               # 10 second timeout
+  retries: 3                # Retry 3 times before marking unhealthy
+  unhealthy_threshold: 3    # Mark service unhealthy after 3 failed checks
+  
+# Alerting configuration
+alerts:
+  enabled: true
+  webhook_url: "${SLACK_WEBHOOK_URL}"
+  channels:
+    - "#infrastructure"
+    - "#alerts"
+  conditions:
+    - service_down
+    - scaling_failure
+    - high_error_rate
+    - emergency_scaling
+    
+# Logging configuration
+logging:
+  level: INFO
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  files:
+    - "/var/log/autoscaler.log"
+    - "/var/log/autoscaler-audit.log"  # Separate audit log for scaling actions
+  rotation:
+    max_size: "10MB"
+    backup_count: 5
+    
+# Performance tuning
+performance:
+  metrics_cache_duration: 30    # Cache metrics for 30 seconds
+  concurrent_scaling: 3         # Maximum 3 concurrent scaling operations
+  batch_size: 5                 # Process up to 5 services in parallel
+  
+# Geographic load balancing (for future implementation)
+geographic:
+  enabled: false
+  regions:
+    - name: "europe-north"
+      weight: 80
+      services: ["api", "web"]
+    - name: "europe-west"  
+      weight: 20
+      services: ["api", "web"]

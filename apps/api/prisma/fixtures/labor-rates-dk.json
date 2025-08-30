@@ -1,0 +1,82 @@
+[
+  {
+    "category": "PARKET_INSTALLATION",
+    "description": "Installation af massivparket",
+    "hourlyRate": 485.00,
+    "perM2Rate": 125.00,
+    "complexity": "high",
+    "skillLevel": "specialist"
+  },
+  {
+    "category": "LAMINAT_INSTALLATION", 
+    "description": "Installation af laminatgulve",
+    "hourlyRate": 425.00,
+    "perM2Rate": 85.00,
+    "complexity": "medium",
+    "skillLevel": "standard"
+  },
+  {
+    "category": "VINYL_INSTALLATION",
+    "description": "Installation af vinylflooring",
+    "hourlyRate": 395.00,
+    "perM2Rate": 75.00,
+    "complexity": "medium",
+    "skillLevel": "standard"
+  },
+  {
+    "category": "FLISE_INSTALLATION",
+    "description": "Installation af fliser",
+    "hourlyRate": 525.00,
+    "perM2Rate": 145.00,
+    "complexity": "high",
+    "skillLevel": "specialist"
+  },
+  {
+    "category": "TAEPPE_INSTALLATION",
+    "description": "Installation af tæpper",
+    "hourlyRate": 365.00,
+    "perM2Rate": 55.00,
+    "complexity": "low",
+    "skillLevel": "standard"
+  },
+  {
+    "category": "EPOXY_INSTALLATION",
+    "description": "Epoxy coating application",
+    "hourlyRate": 465.00,
+    "perM2Rate": 95.00,
+    "complexity": "high",
+    "skillLevel": "specialist"
+  },
+  {
+    "category": "BETON_POLISHING",
+    "description": "Betonslibning og polering",
+    "hourlyRate": 445.00,
+    "perM2Rate": 115.00,
+    "complexity": "high",
+    "skillLevel": "specialist"
+  },
+  {
+    "category": "PREPARATION",
+    "description": "Gulvforberedelse og udjævning", 
+    "hourlyRate": 385.00,
+    "perM2Rate": 45.00,
+    "complexity": "medium",
+    "skillLevel": "standard"
+  },
+  {
+    "category": "REMOVAL",
+    "description": "Fjernelse af eksisterende gulv",
+    "hourlyRate": 325.00,
+    "perM2Rate": 35.00,
+    "complexity": "low",
+    "skillLevel": "basic"
+  },
+  {
+    "category": "FINISHING",
+    "description": "Finish og efterbehandling",
+    "hourlyRate": 405.00,
+    "perM2Rate": 65.00,
+    "complexity": "medium",
+    "skillLevel": "standard"
+  }
+]

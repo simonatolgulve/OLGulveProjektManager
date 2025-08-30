@@ -1,0 +1,521 @@
+# Production Docker Compose Configuration for OL Gulve Project Manager
+# Optimized for security, performance, and scalability with SSL support
+
+version: '3.8'
+
+services:
+  # NGINX Load Balancer with SSL Termination
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile.production
+      args:
+        - BUILD_DATE=${BUILD_DATE:-$(date -u +'%Y-%m-%dT%H:%M:%SZ')}
+        - VCS_REF=${VCS_REF:-$(git rev-parse --short HEAD)}
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-olgulve/projektmanager}-nginx:${VERSION:-latest}
+    container_name: olgulve-nginx-prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # SSL certificates from the ssl directory
+      - ./ssl/certs:/etc/nginx/ssl/certs:ro
+      - ./ssl/private:/etc/nginx/ssl/private:ro
+      # Let's Encrypt certificates (if using certbot)
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+      # Nginx cache and logs
+      - nginx_cache:/var/cache/nginx
+      - nginx_logs:/var/log/nginx
+    environment:
+      - SSL_CERT_PATH=/etc/nginx/ssl/certs
+      - SSL_KEY_PATH=/etc/nginx/ssl/private
+      - CORS_ORIGIN=${CORS_ORIGIN:-https://app.olgulve.no}
+      - NGINX_WORKER_PROCESSES=${NGINX_WORKERS:-auto}
+      - NGINX_WORKER_CONNECTIONS=${NGINX_CONNECTIONS:-2048}
+    depends_on:
+      - web
+      - api
+      - ai-services
+    networks:
+      - olgulve-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # PostgreSQL Database with production optimizations
+  postgres:
+    image: postgres:16-alpine@sha256:d898b0b78a2627cb4ee925a5564f2b03288f9f8f5afd2a54b2b99e73a8dc21e5
+    container_name: olgulve-postgres-prod
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-olgulve_db}
+      - POSTGRES_USER=${POSTGRES_USER:-olgulve}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_INITDB_ARGS=--encoding=UTF-8 --lc-collate=en_US.utf8 --lc-ctype=en_US.utf8
+      - PGUSER=${POSTGRES_USER:-olgulve}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - postgres_backups:/backups
+    networks:
+      - backend
+    command: >
+      postgres
+      -c max_connections=200
+      -c shared_buffers=256MB
+      -c effective_cache_size=1GB
+      -c maintenance_work_mem=128MB
+      -c checkpoint_completion_target=0.9
+      -c wal_buffers=16MB
+      -c default_statistics_target=100
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c work_mem=1310kB
+      -c min_wal_size=1GB
+      -c max_wal_size=4GB
+      -c max_worker_processes=4
+      -c max_parallel_workers_per_gather=2
+      -c max_parallel_workers=4
+      -c max_parallel_maintenance_workers=2
+      -c logging_collector=on
+      -c log_directory=/var/lib/postgresql/data/pg_log
+      -c log_filename=postgresql-%Y-%m-%d.log
+      -c log_statement=ddl
+      -c log_min_duration_statement=1000
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-olgulve} -d ${POSTGRES_DB:-olgulve_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # PgBouncer Connection Pooler
+  pgbouncer:
+    image: bitnami/pgbouncer:1.22.1
+    container_name: olgulve-pgbouncer-prod
+    restart: unless-stopped
+    environment:
+      - POSTGRESQL_HOST=postgres
+      - POSTGRESQL_PORT=5432
+      - POSTGRESQL_DATABASE=${POSTGRES_DB:-olgulve_db}
+      - POSTGRESQL_USERNAME=${POSTGRES_USER:-olgulve}
+      - POSTGRESQL_PASSWORD=${POSTGRES_PASSWORD}
+      - PGBOUNCER_DATABASE=${POSTGRES_DB:-olgulve_db}
+      - PGBOUNCER_POOL_MODE=transaction
+      - PGBOUNCER_MAX_CLIENT_CONN=200
+      - PGBOUNCER_DEFAULT_POOL_SIZE=25
+      - PGBOUNCER_AUTH_TYPE=md5
+      - PGBOUNCER_STATS_USERS=${POSTGRES_USER:-olgulve}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+      - olgulve-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-p", "6432", "-U", "${POSTGRES_USER:-olgulve}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Redis Cache with production optimization
+  redis:
+    build:
+      context: ./redis
+      dockerfile: Dockerfile.production
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-olgulve/projektmanager}-redis:${VERSION:-latest}
+    container_name: olgulve-redis-prod
+    restart: unless-stopped
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - REDIS_MEMORY_LIMIT=1gb
+      - REDIS_MEMORY_POLICY=allkeys-lru
+      - REDIS_AOF_ENABLED=no
+    volumes:
+      - redis_data:/data
+    networks:
+      - olgulve-network
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/health-check.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Web Frontend (Next.js)
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile.production
+      args:
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://api.olgulve.no}
+        - NEXTAUTH_URL=${NEXTAUTH_URL:-https://app.olgulve.no}
+        - BUILD_ID=${BUILD_ID:-$(date +%s)}
+        - NODE_ENV=production
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-olgulve/projektmanager}-web:${VERSION:-latest}
+    container_name: olgulve-web-prod
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://api.olgulve.no}
+      - NEXTAUTH_URL=${NEXTAUTH_URL:-https://app.olgulve.no}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - NEXT_TELEMETRY_DISABLED=1
+    depends_on:
+      - api
+    networks:
+      - olgulve-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # API Backend (Express.js)
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile.production
+      args:
+        - NODE_ENV=production
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-olgulve/projektmanager}-api:${VERSION:-latest}
+    container_name: olgulve-api-prod
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3333
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-olgulve}:${POSTGRES_PASSWORD}@pgbouncer:6432/${POSTGRES_DB:-olgulve_db}?schema=public&pgbouncer=true&connect_timeout=30
+      - JWT_SECRET=${JWT_SECRET}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      # RabbitMQ Configuration
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-admin}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      - RABBITMQ_VHOST=${RABBITMQ_VHOST:-olgulve}
+      # MinIO Configuration
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      - MINIO_USE_SSL=false
+      # Redis Configuration
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+    depends_on:
+      - pgbouncer
+      - redis
+      - rabbitmq
+      - minio
+    networks:
+      - olgulve-network
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3333/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # AI Services (Python/FastAPI)
+  ai-services:
+    build:
+      context: .
+      dockerfile: apps/ai-services/Dockerfile.production
+    image: ${REGISTRY:-ghcr.io}/${IMAGE_PREFIX:-olgulve/projektmanager}-ai-services:${VERSION:-latest}
+    container_name: olgulve-ai-services-prod
+    restart: unless-stopped
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PORT=8000
+      # RabbitMQ Configuration
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-admin}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      - RABBITMQ_VHOST=${RABBITMQ_VHOST:-olgulve}
+      - RABBITMQ_QUEUE=document_processing
+      # MinIO Configuration
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      - MINIO_BUCKET=documents
+      - MINIO_USE_SSL=false
+      # AI Configuration
+      - ENABLE_CONSUMER=${ENABLE_CONSUMER:-true}
+      - MODEL_CACHE_DIR=/app/models
+    volumes:
+      # Model storage for persistent caching
+      - ai_models:/app/models
+      - ai_temp:/app/temp
+    depends_on:
+      - rabbitmq
+      - minio
+    networks:
+      - olgulve-network
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 2G
+        reservations:
+          cpus: '2'
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 45s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # RabbitMQ Message Queue
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine@sha256:eb1f59507ccf4aee8b0e5e4df4b1b13f5d5aac8a3088a6eeb4fbd0e5b5b4ad5d
+    container_name: olgulve-rabbitmq-prod
+    restart: unless-stopped
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-admin}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD}
+      - RABBITMQ_DEFAULT_VHOST=${RABBITMQ_VHOST:-olgulve}
+      - RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit log_levels [{connection,error},{default,warning}]
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - olgulve-network
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # MinIO Object Storage
+  minio:
+    image: minio/minio:RELEASE.2024-01-16T16-07-38Z
+    container_name: olgulve-minio-prod
+    restart: unless-stopped
+    environment:
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
+      - MINIO_BROWSER_REDIRECT_URL=https://minio.olgulve.no
+      - MINIO_SERVER_URL=https://storage.olgulve.no
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - olgulve-network
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Certbot for SSL Certificate Management
+  certbot:
+    image: certbot/certbot:latest
+    container_name: olgulve-certbot-prod
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:rw
+      - /var/lib/letsencrypt:/var/lib/letsencrypt:rw
+      - /var/www/certbot:/var/www/certbot:rw
+      - ./ssl:/ssl:rw
+    command: >
+      sh -c "while :; do
+        certbot renew --webroot -w /var/www/certbot --quiet --deploy-hook 'cp /etc/letsencrypt/live/*/fullchain.pem /ssl/certs/cert.pem && cp /etc/letsencrypt/live/*/privkey.pem /ssl/private/key.pem && chmod 644 /ssl/certs/cert.pem && chmod 600 /ssl/private/key.pem';
+        sleep 86400;
+      done"
+    networks:
+      - olgulve-network
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+# Networks
+networks:
+  olgulve-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+          gateway: 172.20.0.1
+    driver_opts:
+      com.docker.network.bridge.name: br-olgulve-prod
+  backend:
+    driver: bridge
+    internal: true
+
+# Volumes with bind mounts for persistent data
+volumes:
+  postgres_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./data/postgres
+  postgres_backups:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./backups/postgres
+  redis_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./data/redis
+  rabbitmq_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./data/rabbitmq
+  minio_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./data/minio
+  ai_models:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./data/ai-models
+  ai_temp:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./temp/ai-services
+  nginx_cache:
+    driver: local
+  nginx_logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./logs/nginx

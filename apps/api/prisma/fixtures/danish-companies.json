@@ -1,0 +1,102 @@
+[
+  {
+    "name": "Dansk Byggefirma A/S",
+    "type": "construction",
+    "size": "large"
+  },
+  {
+    "name": "Nordic Consulting ApS",
+    "type": "consulting",
+    "size": "medium"
+  },
+  {
+    "name": "København Tech Solutions",
+    "type": "technology",
+    "size": "small"
+  },
+  {
+    "name": "Scandinavian Properties A/S",
+    "type": "real_estate",
+    "size": "large"
+  },
+  {
+    "name": "Øresund Retail Group",
+    "type": "retail",
+    "size": "large"
+  },
+  {
+    "name": "Bornholm Fiskeri ApS",
+    "type": "food_production",
+    "size": "medium"
+  },
+  {
+    "name": "Jylland Manufacturing",
+    "type": "manufacturing",
+    "size": "large"
+  },
+  {
+    "name": "Fyn Logistics A/S",
+    "type": "logistics",
+    "size": "medium"
+  },
+  {
+    "name": "Sjaelland Healthcare",
+    "type": "healthcare",
+    "size": "large"
+  },
+  {
+    "name": "Aalborg Innovation Lab",
+    "type": "technology",
+    "size": "small"
+  },
+  {
+    "name": "Odense University Services",
+    "type": "education",
+    "size": "large"
+  },
+  {
+    "name": "Aarhus Design Studio",
+    "type": "creative",
+    "size": "small"
+  },
+  {
+    "name": "Vejle Restaurant Group",
+    "type": "hospitality",
+    "size": "medium"
+  },
+  {
+    "name": "Esbjerg Energy Solutions",
+    "type": "energy",
+    "size": "large"
+  },
+  {
+    "name": "Herning Tekstil A/S",
+    "type": "manufacturing",
+    "size": "medium"
+  },
+  {
+    "name": "Roskilde Events ApS",
+    "type": "events",
+    "size": "small"
+  },
+  {
+    "name": "Frederiksberg Finance",
+    "type": "finance",
+    "size": "medium"
+  },
+  {
+    "name": "Helsingør Shipping",
+    "type": "logistics",
+    "size": "large"
+  },
+  {
+    "name": "Silkeborg Furniture",
+    "type": "manufacturing",
+    "size": "medium"
+  },
+  {
+    "name": "Kolding Autoparts",
+    "type": "automotive",
+    "size": "medium"
+  }
+]

@@ -1,0 +1,176 @@
+
+services:
+  # Preprocessor Worker - PDF to Image conversion
+  preprocessor-worker:
+    build:
+      context: ../..
+      dockerfile: apps/ai-services/Dockerfile
+    command: ["python", "-m", "src.preprocessor"]
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      - MINIO_SECURE=false
+      - API_URL=http://api:3333
+      - PDF_DPI=200
+      - IMAGE_FORMAT=PNG
+      - MAX_IMAGE_DIMENSION=2048
+    # Dependencies handled by startup script
+    profiles:
+      - with-infrastructure
+    # depends_on:
+    restart: unless-stopped
+    networks:
+      - olgulve-network
+    volumes:
+      - /tmp/ai-services:/tmp
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # Room Detector Worker
+  room-detector-worker:
+    build:
+      context: ../..
+      dockerfile: apps/ai-services/Dockerfile
+    command: ["python", "-m", "src.room_detector"]
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      - MINIO_SECURE=false
+      - API_URL=http://api:3333
+      - ROOM_CONFIDENCE_THRESHOLD=0.7
+      - MIN_ROOM_AREA=100
+    # Dependencies handled by startup script
+    profiles:
+      - with-infrastructure
+    # depends_on:
+    restart: unless-stopped
+    networks:
+      - olgulve-network
+    volumes:
+      - /tmp/ai-services:/tmp
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # Object Detector Worker
+  object-detector-worker:
+    build:
+      context: ../..
+      dockerfile: apps/ai-services/Dockerfile
+    command: ["python", "-m", "src.object_detector"]
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      - MINIO_SECURE=false
+      - API_URL=http://api:3333
+      - OBJECT_CONFIDENCE_THRESHOLD=0.6
+    # Dependencies handled by startup script
+    profiles:
+      - with-infrastructure
+    # depends_on:
+    restart: unless-stopped
+    networks:
+      - olgulve-network
+    volumes:
+      - /tmp/ai-services:/tmp
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+  # Result Processor Worker
+  result-processor-worker:
+    build:
+      context: ../..
+      dockerfile: apps/ai-services/Dockerfile
+    command: ["python", "-m", "src.result_processor"]
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      - MINIO_SECURE=false
+      - API_URL=http://api:3333
+    # Dependencies handled by startup script
+    profiles:
+      - with-infrastructure
+    # depends_on:
+    restart: unless-stopped
+    networks:
+      - olgulve-network
+    volumes:
+      - /tmp/ai-services:/tmp
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
+  # Main AI Service API (optional - for direct API access)
+  ai-service-api:
+    build:
+      context: ../..
+      dockerfile: apps/ai-services/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-guest}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-guest}
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      - MINIO_SECURE=false
+      - ENABLE_CONSUMER=false  # Disable consumer in API service
+    # Dependencies handled by startup script
+    profiles:
+      - with-infrastructure
+    # depends_on:
+    restart: unless-stopped
+    networks:
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
+# Use the existing network from main docker-compose
+networks:
+  olgulve-network:
+    driver: bridge

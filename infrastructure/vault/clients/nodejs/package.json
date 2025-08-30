@@ -1,0 +1,26 @@
+{
+  "name": "@olgulve/vault-client",
+  "version": "1.0.0",
+  "description": "HashiCorp Vault client for secure secrets management in OLGulve applications",
+  "main": "vault-client.js",
+  "scripts": {
+    "test": "node test-vault-client.js"
+  },
+  "keywords": [
+    "vault",
+    "secrets",
+    "security",
+    "hashicorp"
+  ],
+  "author": "OLGulve",
+  "license": "MIT",
+  "dependencies": {
+    "node-vault": "^0.10.2"
+  },
+  "devDependencies": {
+    "dotenv": "^16.3.1"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}

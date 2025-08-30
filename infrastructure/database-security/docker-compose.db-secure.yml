@@ -1,0 +1,549 @@
+# Secure Database Stack - Docker Compose
+# OLGulve Project Manager - Database Security Implementation
+# Generated: 2025-08-26
+
+version: '3.8'
+
+networks:
+  database_network:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: db_secure_br0
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+    labels:
+      - "com.olgulve.network.type=database"
+      - "com.olgulve.network.security=high"
+
+  monitoring_network:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: db_monitor_br0
+    ipam:
+      config:
+        - subnet: 172.21.0.0/16
+
+volumes:
+  postgres_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /var/lib/postgresql/data
+    labels:
+      - "com.olgulve.volume.type=database"
+      - "com.olgulve.volume.encryption=true"
+  
+  postgres_ssl:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /etc/ssl/postgresql
+    labels:
+      - "com.olgulve.volume.type=ssl-certs"
+      - "com.olgulve.volume.security=critical"
+  
+  postgres_logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /var/log/postgresql
+  
+  pgbouncer_logs:
+    driver: local
+
+secrets:
+  postgres_password:
+    external: true
+    name: postgres_password_v1
+  
+  pgbouncer_password:
+    external: true
+    name: pgbouncer_password_v1
+  
+  app_user_password:
+    external: true
+    name: app_user_password_v1
+  
+  ssl_ca_cert:
+    external: true
+    name: ssl_ca_cert_v1
+  
+  ssl_server_cert:
+    external: true
+    name: ssl_server_cert_v1
+  
+  ssl_server_key:
+    external: true
+    name: ssl_server_key_v1
+
+services:
+  # Main PostgreSQL Database with Security Hardening
+  postgres:
+    image: postgres:15.4-alpine
+    container_name: olgulve_postgres_secure
+    restart: unless-stopped
+    
+    # Security settings
+    user: "999:999"  # postgres user
+    read_only: false
+    tmpfs:
+      - /tmp:noexec,nosuid,size=100m
+      - /var/run/postgresql:noexec,nosuid,size=100m
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    
+    # Security capabilities
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:unconfined  # Required for PostgreSQL
+    
+    environment:
+      # Basic PostgreSQL settings
+      POSTGRES_DB: olgulve_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      
+      # Security settings
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=peer --data-checksums"
+      
+      # SSL settings
+      POSTGRES_SSL_CERT_FILE: /var/lib/postgresql/ssl/server.crt
+      POSTGRES_SSL_KEY_FILE: /var/lib/postgresql/ssl/server.key
+      POSTGRES_SSL_CA_FILE: /var/lib/postgresql/ssl/ca.crt
+      
+      # Performance settings
+      POSTGRES_SHARED_BUFFERS: 256MB
+      POSTGRES_EFFECTIVE_CACHE_SIZE: 1GB
+      POSTGRES_WORK_MEM: 4MB
+      POSTGRES_MAINTENANCE_WORK_MEM: 64MB
+      
+      # Security environment variables
+      PGUSER: postgres
+      PGDATABASE: olgulve_db
+      TZ: UTC
+    
+    secrets:
+      - postgres_password
+      - ssl_ca_cert
+      - ssl_server_cert
+      - ssl_server_key
+    
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:rw
+      - postgres_ssl:/var/lib/postgresql/ssl:ro
+      - postgres_logs:/var/log/postgresql:rw
+      - ./postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./setup-db-security.sql:/docker-entrypoint-initdb.d/01-setup-security.sql:ro
+    
+    networks:
+      database_network:
+        ipv4_address: 172.20.0.10
+    
+    ports:
+      - "127.0.0.1:5432:5432"  # Only bind to localhost
+    
+    # Health check
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d olgulve_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "5"
+        labels: "service=postgres,security=high"
+    
+    labels:
+      - "com.olgulve.service=database"
+      - "com.olgulve.security=critical"
+      - "com.olgulve.backup=required"
+      - "traefik.enable=false"
+
+  # PgBouncer Connection Pooler with Security
+  pgbouncer:
+    image: pgbouncer/pgbouncer:1.20.1
+    container_name: olgulve_pgbouncer_secure
+    restart: unless-stopped
+    
+    # Security settings
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=50m
+      - /var/run/pgbouncer:noexec,nosuid,size=50m
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+    
+    # Security capabilities
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    
+    environment:
+      TZ: UTC
+      DATABASES_HOST: postgres
+      DATABASES_PORT: 5432
+      DATABASES_USER: pgbouncer
+      DATABASES_PASSWORD_FILE: /run/secrets/pgbouncer_password
+      DATABASES_DBNAME: olgulve_db
+      
+      # Pool settings
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 200
+      DEFAULT_POOL_SIZE: 20
+      MIN_POOL_SIZE: 5
+      RESERVE_POOL_SIZE: 5
+      
+      # Security settings
+      AUTH_TYPE: scram-sha-256
+      CLIENT_TLS_SSLMODE: require
+      SERVER_TLS_SSLMODE: require
+    
+    secrets:
+      - pgbouncer_password
+      - ssl_ca_cert
+      - ssl_server_cert
+      - ssl_server_key
+    
+    volumes:
+      - ./pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - pgbouncer_logs:/var/log/pgbouncer:rw
+    
+    networks:
+      database_network:
+        ipv4_address: 172.20.0.20
+    
+    ports:
+      - "127.0.0.1:6432:6432"  # Only bind to localhost
+    
+    depends_on:
+      postgres:
+        condition: service_healthy
+    
+    # Health check
+    healthcheck:
+      test: ["CMD-SHELL", "psql -h localhost -p 6432 -U pgbouncer -d pgbouncer -c 'SELECT 1'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+        labels: "service=pgbouncer,security=high"
+    
+    labels:
+      - "com.olgulve.service=connection-pool"
+      - "com.olgulve.security=high"
+      - "traefik.enable=false"
+
+  # PostgreSQL Backup Service
+  postgres_backup:
+    image: postgres:15.4-alpine
+    container_name: olgulve_postgres_backup
+    restart: unless-stopped
+    
+    # Security settings
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=200m
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.2'
+          memory: 256M
+    
+    # Security capabilities
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: olgulve_db
+      POSTGRES_USER: backup_user
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      TZ: UTC
+      
+      # Backup settings
+      BACKUP_SCHEDULE: "0 2 * * *"  # Daily at 2 AM
+      BACKUP_RETENTION_DAYS: 30
+      BACKUP_COMPRESSION: gzip
+      BACKUP_ENCRYPTION: true
+    
+    secrets:
+      - postgres_password
+    
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:ro
+      - ./backups:/backups:rw
+      - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
+    
+    networks:
+      database_network:
+        ipv4_address: 172.20.0.30
+    
+    depends_on:
+      postgres:
+        condition: service_healthy
+    
+    command: ["/usr/local/bin/backup.sh"]
+    
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+        labels: "service=backup,security=high"
+    
+    labels:
+      - "com.olgulve.service=backup"
+      - "com.olgulve.security=high"
+
+  # Database Monitoring with Prometheus
+  postgres_exporter:
+    image: prometheuscommunity/postgres-exporter:v0.13.2
+    container_name: olgulve_postgres_exporter
+    restart: unless-stopped
+    
+    # Security settings
+    user: "nobody:nogroup"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=50m
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '0.2'
+          memory: 128M
+        reservations:
+          cpus: '0.05'
+          memory: 32M
+    
+    # Security capabilities
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    
+    environment:
+      DATA_SOURCE_NAME: "postgresql://monitoring_user:${MONITORING_PASSWORD}@postgres:5432/olgulve_db?sslmode=require"
+      PG_EXPORTER_EXTEND_QUERY_PATH: /etc/postgres_exporter/queries.yaml
+      PG_EXPORTER_EXCLUDE_DATABASES: template0,template1
+      PG_EXPORTER_LOG_LEVEL: info
+      TZ: UTC
+    
+    volumes:
+      - ./monitoring/queries.yaml:/etc/postgres_exporter/queries.yaml:ro
+    
+    networks:
+      database_network:
+        ipv4_address: 172.20.0.40
+      monitoring_network:
+        ipv4_address: 172.21.0.10
+    
+    ports:
+      - "127.0.0.1:9187:9187"
+    
+    depends_on:
+      postgres:
+        condition: service_healthy
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9187/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+        labels: "service=postgres-exporter,security=medium"
+    
+    labels:
+      - "com.olgulve.service=monitoring"
+      - "com.olgulve.security=medium"
+
+  # PgBouncer Monitoring
+  pgbouncer_exporter:
+    image: spreaker/pgbouncer-exporter:2.1.0
+    container_name: olgulve_pgbouncer_exporter
+    restart: unless-stopped
+    
+    # Security settings
+    user: "nobody:nogroup"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=50m
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '0.1'
+          memory: 64M
+        reservations:
+          cpus: '0.02'
+          memory: 16M
+    
+    # Security capabilities
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    
+    environment:
+      PGBOUNCER_EXPORTER_HOST: pgbouncer
+      PGBOUNCER_EXPORTER_PORT: 6432
+      PGBOUNCER_EXPORTER_DATABASE: pgbouncer
+      PGBOUNCER_EXPORTER_USER: pgbouncer_stats
+      PGBOUNCER_EXPORTER_PASSWORD: ${PGBOUNCER_STATS_PASSWORD}
+      TZ: UTC
+    
+    networks:
+      database_network:
+        ipv4_address: 172.20.0.50
+      monitoring_network:
+        ipv4_address: 172.21.0.20
+    
+    ports:
+      - "127.0.0.1:9127:9127"
+    
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9127/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+        labels: "service=pgbouncer-exporter,security=medium"
+    
+    labels:
+      - "com.olgulve.service=monitoring"
+      - "com.olgulve.security=medium"
+
+  # Security Scanner for Database Vulnerabilities
+  database_security_scanner:
+    image: alpine:3.18
+    container_name: olgulve_db_security_scanner
+    restart: unless-stopped
+    
+    # Security settings
+    user: "nobody:nogroup"
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=50m
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.1'
+          memory: 64M
+    
+    # Security capabilities
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    
+    environment:
+      SCAN_SCHEDULE: "0 4 * * *"  # Daily at 4 AM
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      TZ: UTC
+    
+    volumes:
+      - ./scripts/security-scan.sh:/usr/local/bin/security-scan.sh:ro
+      - ./security-reports:/reports:rw
+    
+    networks:
+      database_network:
+        ipv4_address: 172.20.0.60
+    
+    depends_on:
+      postgres:
+        condition: service_healthy
+    
+    command: ["crond", "-f", "-d", "8"]
+    
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+        labels: "service=security-scanner,security=high"
+    
+    labels:
+      - "com.olgulve.service=security"
+      - "com.olgulve.security=high"

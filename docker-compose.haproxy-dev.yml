@@ -1,0 +1,155 @@
+# HAProxy Load Balancer with Multiple API Instances - Development Version
+# This uses node directly without building Docker images
+
+services:
+  # API Instance 1
+  api-1:
+    image: node:20-alpine
+    container_name: olgulve-api-1
+    restart: unless-stopped
+    working_dir: /app
+    command: >
+      sh -c "
+      npm ci &&
+      npx prisma generate &&
+      npm run dev"
+    environment:
+      NODE_ENV: development
+      PORT: 3333
+      DATABASE_URL: postgresql://${POSTGRES_USER:-olgulve}:${POSTGRES_PASSWORD:-changeme}@host.docker.internal:5433/olgulve_db?schema=public
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-change-in-production}
+      RABBITMQ_HOST: host.docker.internal
+      RABBITMQ_PORT: 5673
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-changeme}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      MINIO_ENDPOINT: host.docker.internal:9002
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-changeme}
+      MINIO_USE_SSL: false
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: 6380
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme}
+    volumes:
+      - ./apps/api:/app
+    ports:
+      - "3333:3333"
+    networks:
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3333/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # API Instance 2
+  api-2:
+    image: node:20-alpine
+    container_name: olgulve-api-2
+    restart: unless-stopped
+    working_dir: /app
+    command: >
+      sh -c "
+      npm ci &&
+      npx prisma generate &&
+      npm run dev"
+    environment:
+      NODE_ENV: development
+      PORT: 3333
+      DATABASE_URL: postgresql://${POSTGRES_USER:-olgulve}:${POSTGRES_PASSWORD:-changeme}@host.docker.internal:5433/olgulve_db?schema=public
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-change-in-production}
+      RABBITMQ_HOST: host.docker.internal
+      RABBITMQ_PORT: 5673
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-changeme}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      MINIO_ENDPOINT: host.docker.internal:9002
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-changeme}
+      MINIO_USE_SSL: false
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: 6380
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme}
+    volumes:
+      - ./apps/api:/app
+    ports:
+      - "3334:3333"
+    networks:
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3333/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # API Instance 3
+  api-3:
+    image: node:20-alpine
+    container_name: olgulve-api-3
+    restart: unless-stopped
+    working_dir: /app
+    command: >
+      sh -c "
+      npm ci &&
+      npx prisma generate &&
+      npm run dev"
+    environment:
+      NODE_ENV: development
+      PORT: 3333
+      DATABASE_URL: postgresql://${POSTGRES_USER:-olgulve}:${POSTGRES_PASSWORD:-changeme}@host.docker.internal:5433/olgulve_db?schema=public
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-change-in-production}
+      RABBITMQ_HOST: host.docker.internal
+      RABBITMQ_PORT: 5673
+      RABBITMQ_USER: ${RABBITMQ_USER:-admin}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-changeme}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-olgulve}
+      MINIO_ENDPOINT: host.docker.internal:9002
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-changeme}
+      MINIO_USE_SSL: false
+      REDIS_HOST: host.docker.internal
+      REDIS_PORT: 6380
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-changeme}
+    volumes:
+      - ./apps/api:/app
+    ports:
+      - "3335:3333"
+    networks:
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3333/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # HAProxy Load Balancer
+  haproxy:
+    image: haproxy:2.9-alpine
+    container_name: olgulve-haproxy-multi
+    restart: unless-stopped
+    volumes:
+      - ./haproxy/haproxy-multi-dev.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "8080:8080"   # Load balancer frontend
+      - "9999:9999"   # HAProxy stats
+    depends_on:
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+      api-3:
+        condition: service_healthy
+    networks:
+      - olgulve-network
+    healthcheck:
+      test: ["CMD", "haproxy", "-f", "/usr/local/etc/haproxy/haproxy.cfg", "-c"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  olgulve-network:
+    external: true

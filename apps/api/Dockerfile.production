@@ -1,0 +1,155 @@
+# Production-optimized Dockerfile for OL Gulve API Backend
+# Multi-stage build with security hardening and performance optimizations
+
+# Stage 1: Dependencies and Prisma client generation
+FROM node:20-alpine@sha256:7a91aa397f2e2dfbfcdad2e2d72599f374e0b0172be1d86eeb73f1d33f36a4b2 AS dependencies
+
+# Security: Install essential packages and updates
+RUN apk add --no-cache \
+    dumb-init \
+    curl \
+    ca-certificates \
+    && apk upgrade --no-cache
+
+# Security: Create non-root user
+RUN addgroup -g 10001 -S nodejs \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G nodejs nodejs
+
+WORKDIR /app
+
+# Copy package files
+COPY --chown=nodejs:nodejs package*.json ./
+COPY --chown=nodejs:nodejs nx.json ./
+COPY --chown=nodejs:nodejs tsconfig.base.json ./
+COPY --chown=nodejs:nodejs apps/api/package*.json ./apps/api/
+
+# Copy Prisma schema for client generation
+COPY --chown=nodejs:nodejs apps/api/prisma ./apps/api/prisma/
+
+# Install production dependencies
+RUN npm ci --only=production --frozen-lockfile --no-audit --no-fund
+
+# Generate Prisma client
+WORKDIR /app/apps/api
+RUN npx prisma generate --schema=./prisma/schema.prisma
+
+# Stage 2: Builder with TypeScript compilation
+FROM node:20-alpine@sha256:7a91aa397f2e2dfbfcdad2e2d72599f374e0b0172be1d86eeb73f1d33f36a4b2 AS builder
+
+# Security: Install build tools and updates
+RUN apk add --no-cache \
+    python3 \
+    make \
+    g++ \
+    libc6-compat \
+    curl \
+    && apk upgrade --no-cache
+
+# Security: Create non-root user
+RUN addgroup -g 10001 -S nodejs \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G nodejs nodejs
+
+WORKDIR /app
+
+# Copy dependencies from previous stage
+COPY --from=dependencies --chown=nodejs:nodejs /app/node_modules ./node_modules
+COPY --from=dependencies --chown=nodejs:nodejs /app/package*.json ./
+
+# Install all dependencies for building
+RUN npm ci --include=dev --frozen-lockfile --no-audit --no-fund
+
+# Copy source code
+COPY --chown=nodejs:nodejs apps/api ./apps/api/
+COPY --chown=nodejs:nodejs libs ./libs/
+COPY --chown=nodejs:nodejs nx.json ./
+COPY --chown=nodejs:nodejs tsconfig.base.json ./
+
+# Copy generated Prisma client
+COPY --from=dependencies --chown=nodejs:nodejs /app/apps/api/node_modules/.prisma ./apps/api/node_modules/.prisma
+COPY --from=dependencies --chown=nodejs:nodejs /app/apps/api/node_modules/@prisma ./apps/api/node_modules/@prisma
+
+# Security: Build as non-root user
+USER nodejs
+
+# Build the API application
+WORKDIR /app/apps/api
+RUN npm run build
+
+# Clean up dev dependencies
+WORKDIR /app
+RUN npm prune --production --silent
+
+# Stage 3: Production runtime with minimal attack surface
+FROM node:20-alpine@sha256:7a91aa397f2e2dfbfcdad2e2d72599f374e0b0172be1d86eeb73f1d33f36a4b2 AS runtime
+
+# Security: Install only essential packages and updates
+RUN apk add --no-cache \
+    dumb-init \
+    curl \
+    ca-certificates \
+    tzdata \
+    tini \
+    && apk upgrade --no-cache \
+    && rm -rf /var/cache/apk/* /tmp/* /var/tmp/*
+
+# Security: Create non-root user with minimal privileges
+RUN addgroup -g 10001 -S nodejs \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G nodejs nodejs \
+    && mkdir -p /app \
+    && chown nodejs:nodejs /app
+
+WORKDIR /app
+
+# Copy built application and dependencies from previous stages
+COPY --from=builder --chown=nodejs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nodejs:nodejs /app/apps/api/dist ./dist
+COPY --from=builder --chown=nodejs:nodejs /app/apps/api/prisma ./prisma
+COPY --from=builder --chown=nodejs:nodejs /app/apps/api/package*.json ./
+
+# Copy Prisma client from builder
+COPY --from=builder --chown=nodejs:nodejs /app/apps/api/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder --chown=nodejs:nodejs /app/apps/api/node_modules/@prisma ./node_modules/@prisma
+
+# Production environment variables
+ENV NODE_ENV=production \
+    NODE_OPTIONS="--max-old-space-size=1024 --unhandled-rejections=strict" \
+    PORT=3333 \
+    HOSTNAME="0.0.0.0"
+
+# Security: Set strict file permissions
+RUN find /app -type f -exec chmod 644 {} \; \
+    && find /app -type d -exec chmod 755 {} \; \
+    && chmod 755 /app/dist/main.js
+
+# Security: Switch to non-root user
+USER nodejs:nodejs
+
+# Expose port
+EXPOSE 3333
+
+# Health check with comprehensive API validation
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD curl -f -H "Accept: application/json" \
+        -H "User-Agent: Docker-Healthcheck" \
+        --connect-timeout 5 \
+        --max-time 10 \
+        http://localhost:3333/health || exit 1
+
+# Security: Use dumb-init as PID 1 for proper signal handling
+ENTRYPOINT ["dumb-init", "--rewrite", "15:2", "--"]
+
+# Start the Express server
+CMD ["node", "dist/main.js"]
+
+# Metadata labels for monitoring and management
+LABEL maintainer="OL Gulve <dev@olgulve.no>" \
+      version="1.0.0" \
+      description="Production Express.js API Backend" \
+      org.opencontainers.image.title="OL Gulve API Backend" \
+      org.opencontainers.image.description="Express.js API with Prisma ORM and security hardening" \
+      org.opencontainers.image.vendor="OL Gulve" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/olgulve/projektmanager" \
+      security.scan="enabled" \
+      security.non-root="true" \
+      database.prisma="enabled"

@@ -1,0 +1,94 @@
+# Core dependencies for OL Gulve AI Services
+# FastAPI web framework
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+
+# Pydantic for data validation
+pydantic==2.5.0
+pydantic-settings==2.1.0
+
+# Message queue integration
+pika==1.3.2  # RabbitMQ client
+
+# Object storage (MinIO/S3)
+boto3==1.34.0
+botocore==1.34.0
+minio==7.2.16  # MinIO Python client
+requests==2.32.4  # HTTP library for API calls
+
+# Image processing and computer vision (placeholders for future ML implementation)
+Pillow==10.1.0  # Image processing
+opencv-python-headless==4.8.1.78  # Computer vision (headless version)
+numpy==1.26.2  # Numerical computing
+
+# PDF processing
+PyPDF2==3.0.1  # PDF manipulation
+pdf2image==1.16.3  # PDF to image conversion (requires poppler-utils system package)
+pytesseract==0.3.10  # OCR capabilities (requires tesseract-ocr system package)
+
+# ML/AI libraries
+torch>=2.2.0  # PyTorch for deep learning
+torchvision>=0.17.0  # PyTorch vision models
+segment-anything==1.0  # SAM1 model for segmentation
+ultralytics>=8.0.200  # YOLOv8 for object detection
+easyocr==1.7.0  # Better OCR with multilingual support
+scikit-learn==1.3.2  # Traditional ML algorithms
+scikit-image==0.22.0  # Image processing algorithms
+# Additional dependencies for model serving
+onnx==1.15.0  # ONNX format support
+onnxruntime==1.16.3  # ONNX runtime for inference
+transformers>=4.35.0  # Hugging Face transformers
+timm>=0.9.10  # PyTorch Image Models
+huggingface-hub>=0.19.0  # Model downloading
+
+# Async support
+aiofiles==23.2.1
+
+# WebSocket support
+websockets==12.0  # WebSocket server and client
+
+# Logging and monitoring
+python-json-logger==2.0.7
+
+# Testing and development
+pytest==7.4.3
+pytest-asyncio==0.21.1
+httpx==0.25.2  # For testing FastAPI
+pytest-cov==4.1.0
+
+# Environment and configuration
+python-dotenv==1.0.0
+
+# Security
+python-jose[cryptography]==3.3.0  # JWT support if needed
+
+# Type checking (development)
+mypy==1.7.1
+types-requests==2.31.0.10
+# MLOps and Monitoring
+mlflow==2.8.1  # Experiment tracking and model registry
+redis==5.0.1  # Distributed caching and coordination
+aioredis==2.0.1  # Async Redis client
+scipy==1.11.4  # Scientific computing for statistics
+pandas==2.1.4  # Data manipulation
+matplotlib==3.8.2  # Visualization for explanations
+
+# Model Interpretability
+shap==0.44.0  # SHAP values for model explanation
+lime==0.2.0.1  # Local interpretable model explanations
+
+# System Monitoring
+psutil==5.9.6  # System resource monitoring
+gputil==1.4.0  # GPU monitoring
+
+# Workflow Orchestration (optional - install if using Airflow)
+apache-airflow==2.7.3  # Airflow for workflow orchestration
+apache-airflow-providers-celery==3.4.1  # For distributed execution
+apache-airflow-providers-postgres==5.7.1  # PostgreSQL provider
+apache-airflow-providers-redis==3.4.0  # Redis provider
+apache-airflow-providers-http==4.6.0  # HTTP sensor provider
+
+# Additional utilities
+pyyaml==6.0.1  # YAML configuration
+pytz==2023.3  # Timezone handling

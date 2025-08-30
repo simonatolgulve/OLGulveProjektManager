@@ -1,0 +1,235 @@
+[DEFAULT]
+# Ban configuration
+bantime = 3600
+findtime = 600
+maxretry = 5
+destemail = security@olgulve.dk
+sender = fail2ban@olgulve.dk
+action = %(action_mwl)s
+
+# Whitelist local networks
+ignoreip = 127.0.0.1/8 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+
+# Log settings
+logtarget = /var/log/fail2ban.log
+loglevel = INFO
+
+# ============================================================================
+# JAILS FOR WEB APPLICATIONS
+# ============================================================================
+
+[nginx-http-auth]
+enabled = true
+filter = nginx-http-auth
+port = http,https
+logpath = /var/log/nginx/error.log
+maxretry = 3
+bantime = 7200
+
+[nginx-noscript]
+enabled = true
+port = http,https
+filter = nginx-noscript
+logpath = /var/log/nginx/access.log
+maxretry = 3
+bantime = 86400
+
+[nginx-badbots]
+enabled = true
+port = http,https
+filter = nginx-badbots
+logpath = /var/log/nginx/access.log
+maxretry = 2
+bantime = 86400
+
+[nginx-noproxy]
+enabled = true
+port = http,https
+filter = nginx-noproxy
+logpath = /var/log/nginx/error.log
+maxretry = 2
+bantime = 86400
+
+[nginx-req-limit]
+enabled = true
+filter = nginx-req-limit
+port = http,https
+logpath = /var/log/nginx/error.log
+maxretry = 10
+findtime = 60
+bantime = 600
+
+# ============================================================================
+# NODEJS/EXPRESS APPLICATION SECURITY
+# ============================================================================
+
+[nodejs-auth-failure]
+enabled = true
+port = 3000,3001,4000,5000
+filter = nodejs-auth-failure
+logpath = /var/log/api/*.log
+maxretry = 5
+bantime = 3600
+findtime = 600
+
+[nodejs-api-abuse]
+enabled = true
+port = 3000,3001,4000,5000
+filter = nodejs-api-abuse
+logpath = /var/log/api/*.log
+maxretry = 100
+bantime = 3600
+findtime = 60
+
+[nodejs-sql-injection]
+enabled = true
+port = 3000,3001,4000,5000
+filter = nodejs-sql-injection
+logpath = /var/log/api/*.log
+maxretry = 1
+bantime = 86400
+findtime = 600
+
+[nodejs-xss-attempt]
+enabled = true
+port = 3000,3001,4000,5000
+filter = nodejs-xss-attempt
+logpath = /var/log/api/*.log
+maxretry = 2
+bantime = 43200
+findtime = 600
+
+[nodejs-path-traversal]
+enabled = true
+port = 3000,3001,4000,5000
+filter = nodejs-path-traversal
+logpath = /var/log/api/*.log
+maxretry = 2
+bantime = 43200
+findtime = 600
+
+[nodejs-jwt-abuse]
+enabled = true
+port = 3000,3001,4000,5000
+filter = nodejs-jwt-abuse
+logpath = /var/log/api/*.log
+maxretry = 5
+bantime = 7200
+findtime = 300
+
+# ============================================================================
+# DATABASE PROTECTION
+# ============================================================================
+
+[postgresql-auth]
+enabled = true
+port = 5432
+filter = postgresql-auth
+logpath = /var/log/postgresql/*.log
+maxretry = 3
+bantime = 7200
+
+[postgresql-ddos]
+enabled = true
+port = 5432
+filter = postgresql-ddos
+logpath = /var/log/postgresql/*.log
+maxretry = 50
+bantime = 3600
+findtime = 60
+
+[redis-auth]
+enabled = true
+port = 6379
+filter = redis-auth
+logpath = /var/log/redis/*.log
+maxretry = 5
+bantime = 3600
+
+# ============================================================================
+# SSH PROTECTION
+# ============================================================================
+
+[sshd]
+enabled = true
+port = ssh
+filter = sshd
+logpath = /var/log/auth.log
+maxretry = 3
+bantime = 7200
+
+[sshd-ddos]
+enabled = true
+port = ssh
+filter = sshd-ddos
+logpath = /var/log/auth.log
+maxretry = 10
+findtime = 60
+bantime = 3600
+
+# ============================================================================
+# DOCKER PROTECTION
+# ============================================================================
+
+[docker-unauthorized]
+enabled = true
+port = 2375,2376
+filter = docker-unauthorized
+logpath = /var/log/docker.log
+maxretry = 3
+bantime = 7200
+
+# ============================================================================
+# WAZUH PROTECTION
+# ============================================================================
+
+[wazuh-auth-failure]
+enabled = true
+port = 55000,1514,1515
+filter = wazuh-auth-failure
+logpath = /var/log/wazuh/*.log
+maxretry = 5
+bantime = 3600
+
+# ============================================================================
+# CUSTOM APPLICATION RULES
+# ============================================================================
+
+[olgulve-brute-force]
+enabled = true
+port = 3000,3001,4000
+filter = olgulve-brute-force
+logpath = /var/log/api/*.log
+maxretry = 10
+bantime = 3600
+findtime = 300
+
+[olgulve-suspicious-activity]
+enabled = true
+port = 3000,3001,4000
+filter = olgulve-suspicious-activity
+logpath = /var/log/api/*.log
+maxretry = 3
+bantime = 43200
+findtime = 600
+
+[olgulve-api-scanner]
+enabled = true
+port = 3000,3001,4000
+filter = olgulve-api-scanner
+logpath = /var/log/api/access.log
+maxretry = 20
+bantime = 86400
+findtime = 300
+
+# ============================================================================
+# RECIDIVE - BAN REPEAT OFFENDERS
+# ============================================================================
+
+[recidive]
+enabled = true
+logpath = /var/log/fail2ban.log
+banaction = %(banaction_allports)s
+bantime = 604800  ; 1 week
+findtime = 86400   ; 1 day
+maxretry = 3

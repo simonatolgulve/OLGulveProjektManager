@@ -1,0 +1,139 @@
+# Production-optimized Dockerfile for OL Gulve Next.js Web Application
+# Multi-stage build with security hardening and minimal attack surface
+
+# Stage 1: Dependencies installer with security scanning
+FROM node:20-alpine@sha256:7a91aa397f2e2dfbfcdad2e2d72599f374e0b0172be1d86eeb73f1d33f36a4b2 AS dependencies
+
+# Security: Install dumb-init and security updates
+RUN apk add --no-cache \
+    dumb-init \
+    curl \
+    && apk upgrade --no-cache
+
+# Security: Create non-root user early
+RUN addgroup -g 10001 -S nodejs \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G nodejs nodejs
+
+WORKDIR /app
+
+# Copy package files with security context
+COPY --chown=nodejs:nodejs package*.json ./
+COPY --chown=nodejs:nodejs nx.json ./
+COPY --chown=nodejs:nodejs tsconfig.base.json ./
+
+# Install dependencies with security focus
+# Use npm ci for reproducible builds and security
+RUN npm ci --only=production --frozen-lockfile --no-audit --no-fund \
+    && npm cache clean --force
+
+# Stage 2: Builder with optimizations
+FROM node:20-alpine@sha256:7a91aa397f2e2dfbfcdad2e2d72599f374e0b0172be1d86eeb73f1d33f36a4b2 AS builder
+
+# Security updates
+RUN apk add --no-cache \
+    libc6-compat \
+    curl \
+    && apk upgrade --no-cache
+
+# Security: Use non-root user
+RUN addgroup -g 10001 -S nodejs \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G nodejs nodejs
+
+WORKDIR /app
+
+# Copy dependencies from previous stage
+COPY --from=dependencies --chown=nodejs:nodejs /app/node_modules ./node_modules
+COPY --from=dependencies --chown=nodejs:nodejs /app/package*.json ./
+
+# Install build dependencies
+RUN npm ci --include=dev --frozen-lockfile --no-audit --no-fund
+
+# Copy source code with proper ownership
+COPY --chown=nodejs:nodejs . .
+
+# Build arguments for environment variables
+ARG NEXT_PUBLIC_API_URL=https://api.olgulve.no
+ARG NEXTAUTH_URL=https://app.olgulve.no
+ARG BUILD_ID
+ARG NODE_ENV=production
+
+# Set build-time environment variables
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+    NEXTAUTH_URL=${NEXTAUTH_URL} \
+    NODE_ENV=${NODE_ENV} \
+    NEXT_TELEMETRY_DISABLED=1 \
+    BUILD_ID=${BUILD_ID}
+
+# Security: Run as non-root user during build
+USER nodejs
+
+# Build the Next.js application with optimizations
+RUN npm run build \
+    && npm prune --production --silent
+
+# Stage 3: Production runtime with minimal attack surface
+FROM node:20-alpine@sha256:7a91aa397f2e2dfbfcdad2e2d72599f374e0b0172be1d86eeb73f1d33f36a4b2 AS runtime
+
+# Security: Install only essential packages and updates
+RUN apk add --no-cache \
+    dumb-init \
+    curl \
+    tzdata \
+    && apk upgrade --no-cache \
+    && rm -rf /var/cache/apk/* /tmp/* /var/tmp/*
+
+# Security: Create non-root user with minimal privileges
+RUN addgroup -g 10001 -S nodejs \
+    && adduser -S -D -H -u 10001 -s /sbin/nologin -G nodejs nodejs \
+    && mkdir -p /app \
+    && chown nodejs:nodejs /app
+
+WORKDIR /app
+
+# Copy built application from builder stage
+COPY --from=builder --chown=nodejs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nodejs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nodejs:nodejs /app/public ./public
+
+# Production environment variables
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME="0.0.0.0"
+
+# Security: Remove unnecessary files and set strict permissions
+RUN find /app -type f -exec chmod 644 {} \; \
+    && find /app -type d -exec chmod 755 {} \; \
+    && chmod 755 /app/server.js
+
+# Security: Switch to non-root user
+USER nodejs:nodejs
+
+# Expose port
+EXPOSE 3000
+
+# Health check with timeout and retry logic
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD curl -f -H "Accept: application/json" \
+        -H "User-Agent: Docker-Healthcheck" \
+        --connect-timeout 5 \
+        --max-time 10 \
+        http://localhost:3000/api/health || exit 1
+
+# Security: Use dumb-init as PID 1 for proper signal handling
+ENTRYPOINT ["dumb-init", "--rewrite", "15:2", "--"]
+
+# Start the Next.js server
+CMD ["node", "server.js"]
+
+# Metadata labels for monitoring and management
+LABEL maintainer="OL Gulve <dev@olgulve.no>" \
+      version="1.0.0" \
+      description="Production Next.js Web Application" \
+      org.opencontainers.image.title="OL Gulve Web Frontend" \
+      org.opencontainers.image.description="Next.js web application with security hardening" \
+      org.opencontainers.image.vendor="OL Gulve" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/olgulve/projektmanager" \
+      security.scan="enabled" \
+      security.non-root="true"

@@ -1,0 +1,33 @@
+{
+  "definition": {
+    "openapi": "3.0.0",
+    "info": {
+      "title": "OLGulve Project Manager API",
+      "version": "1.0.0",
+      "description": "API documentation for the OLGulve Project Management System",
+      "contact": {
+        "name": "OLGulve Support",
+        "email": "support@olgulve.com"
+      }
+    },
+    "servers": [
+      {
+        "url": "http://localhost:3333/api",
+        "description": "Local development server"
+      }
+    ],
+    "components": {
+      "securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT"
+        }
+      }
+    }
+  },
+  "apis": [
+    "./src/routes/*.ts",
+    "./src/routes/**/*.ts"
+  ]
+}

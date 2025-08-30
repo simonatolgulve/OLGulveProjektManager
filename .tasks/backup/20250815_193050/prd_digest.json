@@ -1,0 +1,73 @@
+{
+  "version": "1.0",
+  "today_iso": "2025-08-15",
+  "prd_source": {
+    "filename": ".ignore/prd.md",
+    "architecture": ".ignore/architecture.md",
+    "frontend_spec": ".ignore/front-end-spec.md",
+    "hash": "a7b9c2d4e5f6",
+    "total_lines": 296,
+    "architecture_lines": 234,
+    "frontend_lines": 189
+  },
+  "mvp_features": [
+    {
+      "id": "F1",
+      "name": "Sales Lead Management",
+      "prd_lines": [31, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164],
+      "original_text": "The system must provide an interface for creating and managing sales leads",
+      "why_mvp": "Core business operation replacement for Microsoft Lists - immediate value"
+    },
+    {
+      "id": "F2",
+      "name": "Project Creation & File Upload",
+      "prd_lines": [32, 183, 184, 185, 186, 187, 188],
+      "original_text": "Users must be able to create a project and upload PDF floor plans and Danish work descriptions in a single step",
+      "why_mvp": "Essential foundation for all AI processing workflows"
+    },
+    {
+      "id": "F3",
+      "name": "AI Room Segmentation",
+      "prd_lines": [33, 189, 190, 191, 192, 193, 194, 195, 196, 197],
+      "original_text": "The system's AI pipeline must process uploaded floor plans to identify and measure rooms, doors, and windows",
+      "why_mvp": "Core value proposition with >98% accuracy target"
+    },
+    {
+      "id": "F4",
+      "name": "Door & Window Detection",
+      "prd_lines": [33, 198, 199, 200, 201, 202],
+      "original_text": "Detected doors and windows are displayed as distinct icons or overlays",
+      "why_mvp": "Required for accurate room measurements"
+    },
+    {
+      "id": "F5",
+      "name": "Interactive Floor Plan Editor",
+      "prd_lines": [35, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240],
+      "original_text": "The system must provide a fast and interactive web interface for users to visually review, edit, and correct the AI's output",
+      "why_mvp": "Human-in-the-loop validation essential for accuracy"
+    },
+    {
+      "id": "F6",
+      "name": "Estimation & Pricing Interface",
+      "prd_lines": [36, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250],
+      "original_text": "The system must provide an estimation interface where a user can review AI-processed measurements, apply costs from a pricebook",
+      "why_mvp": "Direct business value through quote generation"
+    },
+    {
+      "id": "F7",
+      "name": "Quote PDF Generation",
+      "prd_lines": [37, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270],
+      "original_text": "The system must generate a professional Tilbud (Quote) PDF document based on the processed project data",
+      "why_mvp": "Final deliverable to customers - completes the value chain"
+    }
+  ],
+  "protection_metrics": {
+    "features_deferred": 6,
+    "scope_reduction": 46.2,
+    "documentation_age": {
+      "avg_days": 45,
+      "oldest_days": 180,
+      "needs_refresh": ["serverless-framework-docs"]
+    }
+  }
+}

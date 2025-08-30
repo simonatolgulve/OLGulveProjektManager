@@ -1,0 +1,860 @@
+# Alert rules for OLGulve Project Manager Disaster Recovery
+
+groups:
+  - name: system.rules
+    interval: 30s
+    rules:
+      # High CPU usage
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+          service: system
+        annotations:
+          summary: "High CPU usage detected"
+          description: "CPU usage is above 80% for more than 5 minutes on instance {{ $labels.instance }}"
+
+      # High memory usage
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+          service: system
+        annotations:
+          summary: "High memory usage detected"
+          description: "Memory usage is above 85% for more than 5 minutes on instance {{ $labels.instance }}"
+
+      # High disk usage
+      - alert: HighDiskUsage
+        expr: (1 - (node_filesystem_avail_bytes{fstype!="tmpfs"} / node_filesystem_size_bytes{fstype!="tmpfs"})) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+          service: system
+        annotations:
+          summary: "High disk usage detected"
+          description: "Disk usage is above 85% for more than 10 minutes on {{ $labels.device }} ({{ $labels.instance }})"
+
+      # Critical disk usage
+      - alert: CriticalDiskUsage
+        expr: (1 - (node_filesystem_avail_bytes{fstype!="tmpfs"} / node_filesystem_size_bytes{fstype!="tmpfs"})) * 100 > 95
+        for: 5m
+        labels:
+          severity: critical
+          service: system
+        annotations:
+          summary: "Critical disk usage detected"
+          description: "Disk usage is above 95% on {{ $labels.device }} ({{ $labels.instance }})"
+
+  - name: database.rules
+    interval: 30s
+    rules:
+      # PostgreSQL down
+      - alert: PostgreSQLDown
+        expr: up{job="postgres-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: database
+        annotations:
+          summary: "PostgreSQL is down"
+          description: "PostgreSQL database is not responding"
+
+      # High database connections
+      - alert: HighDatabaseConnections
+        expr: pg_stat_database_numbackends / pg_settings_max_connections * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          service: database
+        annotations:
+          summary: "High database connection usage"
+          description: "Database connection usage is above 80%"
+
+      # Database deadlocks
+      - alert: DatabaseDeadlocks
+        expr: increase(pg_stat_database_deadlocks[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: database
+        annotations:
+          summary: "Database deadlocks detected"
+          description: "{{ $value }} deadlocks detected in the last 5 minutes"
+
+      # Long running queries
+      - alert: LongRunningQueries
+        expr: pg_stat_activity_max_tx_duration{state="active"} > 300
+        for: 2m
+        labels:
+          severity: warning
+          service: database
+        annotations:
+          summary: "Long running database queries"
+          description: "Query running for more than 5 minutes detected"
+
+  - name: redis_cluster.rules
+    interval: 30s
+    rules:
+      # Redis cluster node down
+      - alert: RedisClusterNodeDown
+        expr: up{job="redis-cluster-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: cache
+        annotations:
+          summary: "Redis cluster node is down"
+          description: "Redis cluster node {{ $labels.instance }} is not responding"
+
+      # Redis cluster split brain
+      - alert: RedisClusterSplitBrain
+        expr: redis_cluster_known_nodes != 6
+        for: 2m
+        labels:
+          severity: critical
+          service: cache
+        annotations:
+          summary: "Redis cluster split brain detected"
+          description: "Redis cluster reports {{ $value }} nodes instead of expected 6"
+
+      # High Redis cluster memory usage
+      - alert: HighRedisClusterMemoryUsage
+        expr: olgulve:redis_cluster_memory_usage_percent > 90
+        for: 5m
+        labels:
+          severity: warning
+          service: cache
+        annotations:
+          summary: "High Redis cluster memory usage"
+          description: "Redis cluster memory usage is above 90% ({{ $value }}%)"
+
+      # Redis cluster replication lag
+      - alert: RedisClusterReplicationLag
+        expr: redis_connected_slaves < 1
+        for: 5m
+        labels:
+          severity: critical
+          service: cache
+        annotations:
+          summary: "Redis cluster replication failure"
+          description: "Redis master {{ $labels.instance }} has no connected replicas"
+
+      # Redis cluster key eviction rate high
+      - alert: RedisClusterHighEvictionRate
+        expr: rate(redis_evicted_keys_total[5m]) > 100
+        for: 5m
+        labels:
+          severity: warning
+          service: cache
+        annotations:
+          summary: "High Redis key eviction rate"
+          description: "Redis cluster is evicting {{ $value }} keys/sec due to memory pressure"
+
+      # Redis cluster connection saturation
+      - alert: RedisClusterConnectionSaturation
+        expr: redis_connected_clients / redis_config_maxclients * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          service: cache
+        annotations:
+          summary: "Redis cluster connection saturation"
+          description: "Redis cluster connections are at {{ $value }}% of maximum capacity"
+
+      # Redis cluster slot coverage
+      - alert: RedisClusterSlotCoverage
+        expr: redis_cluster_slots_assigned < 16384
+        for: 1m
+        labels:
+          severity: critical
+          service: cache
+        annotations:
+          summary: "Redis cluster incomplete slot coverage"
+          description: "Redis cluster has only {{ $value }}/16384 slots assigned"
+
+      # Redis cluster failover
+      - alert: RedisClusterFailover
+        expr: increase(redis_cluster_current_epoch[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          service: cache
+        annotations:
+          summary: "Redis cluster failover detected"
+          description: "Redis cluster epoch changed, indicating a failover event"
+
+  - name: rabbitmq.rules
+    interval: 30s
+    rules:
+      # RabbitMQ down
+      - alert: RabbitMQDown
+        expr: up{job="rabbitmq-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: messaging
+        annotations:
+          summary: "RabbitMQ is down"
+          description: "RabbitMQ message broker is not responding"
+
+      # High queue message count
+      - alert: HighQueueMessageCount
+        expr: rabbitmq_queue_messages > 1000
+        for: 10m
+        labels:
+          severity: warning
+          service: messaging
+        annotations:
+          summary: "High message count in queue"
+          description: "Queue {{ $labels.queue }} has {{ $value }} messages"
+
+      # Dead letter queue messages
+      - alert: DeadLetterQueueMessages
+        expr: rabbitmq_queue_messages{queue="dead.letter"} > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: messaging
+        annotations:
+          summary: "Messages in dead letter queue"
+          description: "Dead letter queue has {{ $value }} messages"
+
+      # RabbitMQ memory alarm
+      - alert: RabbitMQMemoryAlarm
+        expr: rabbitmq_node_mem_alarm > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: messaging
+        annotations:
+          summary: "RabbitMQ memory alarm"
+          description: "RabbitMQ node {{ $labels.node }} has memory alarm active"
+
+      # RabbitMQ disk alarm
+      - alert: RabbitMQDiskAlarm
+        expr: rabbitmq_node_disk_free_alarm > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: messaging
+        annotations:
+          summary: "RabbitMQ disk alarm"
+          description: "RabbitMQ node {{ $labels.node }} has disk alarm active"
+
+  - name: application.rules
+    interval: 30s
+    rules:
+      # Application down
+      - alert: ApplicationDown
+        expr: up{job="olgulve-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: application
+        annotations:
+          summary: "OLGulve API is down"
+          description: "OLGulve API application is not responding"
+
+      # High response time
+      - alert: HighResponseTime
+        expr: http_request_duration_seconds{quantile="0.95"} > 2
+        for: 5m
+        labels:
+          severity: warning
+          service: application
+        annotations:
+          summary: "High response time"
+          description: "95th percentile response time is above 2 seconds"
+
+      # High error rate
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) * 100 > 5
+        for: 5m
+        labels:
+          severity: warning
+          service: application
+        annotations:
+          summary: "High error rate"
+          description: "Error rate is above 5% for the last 5 minutes"
+
+  - name: backup.rules
+    interval: 60s
+    rules:
+      # Backup failed
+      - alert: BackupFailed
+        expr: backup_last_success_timestamp < (time() - 86400)
+        for: 1m
+        labels:
+          severity: critical
+          service: backup
+        annotations:
+          summary: "Backup failed"
+          description: "No successful backup in the last 24 hours"
+
+      # Backup duration too long
+      - alert: BackupTakingTooLong
+        expr: backup_duration_seconds > 3600
+        for: 1m
+        labels:
+          severity: warning
+          service: backup
+        annotations:
+          summary: "Backup taking too long"
+          description: "Backup duration is over 1 hour"
+
+      # Backup size anomaly
+      - alert: BackupSizeAnomaly
+        expr: abs(backup_size_bytes - backup_size_bytes offset 7d) / backup_size_bytes offset 7d > 0.5
+        for: 1m
+        labels:
+          severity: warning
+          service: backup
+        annotations:
+          summary: "Backup size anomaly"
+          description: "Backup size changed by more than 50% compared to last week"
+
+  - name: disaster_recovery.rules
+    interval: 60s
+    rules:
+      # DR drill not performed
+      - alert: DRDrillOverdue
+        expr: dr_last_drill_timestamp < (time() - 2592000)  # 30 days
+        for: 1m
+        labels:
+          severity: warning
+          service: disaster_recovery
+        annotations:
+          summary: "Disaster recovery drill overdue"
+          description: "No disaster recovery drill performed in the last 30 days"
+
+      # DR drill failed
+      - alert: DRDrillFailed
+        expr: dr_last_drill_success == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: disaster_recovery
+        annotations:
+          summary: "Disaster recovery drill failed"
+          description: "Last disaster recovery drill failed"
+
+      # RTO/RPO violations
+      - alert: RTOViolation
+        expr: dr_recovery_time_seconds > dr_rto_target_seconds
+        for: 1m
+        labels:
+          severity: critical
+          service: disaster_recovery
+        annotations:
+          summary: "RTO violation detected"
+          description: "Recovery time exceeded RTO target"
+
+      - alert: RPOViolation
+        expr: dr_data_loss_seconds > dr_rpo_target_seconds
+        for: 1m
+        labels:
+          severity: critical
+          service: disaster_recovery
+        annotations:
+          summary: "RPO violation detected"
+          description: "Potential data loss exceeded RPO target"
+
+  - name: container.rules
+    interval: 30s
+    rules:
+      # Container down
+      - alert: ContainerDown
+        expr: up{job="cadvisor"} == 0 or container_last_seen < (time() - 60)
+        for: 2m
+        labels:
+          severity: warning
+          service: container
+        annotations:
+          summary: "Container is down"
+          description: "Container {{ $labels.name }} is down or not responding"
+
+      # Container high CPU
+      - alert: ContainerHighCPU
+        expr: rate(container_cpu_usage_seconds_total[5m]) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          service: container
+        annotations:
+          summary: "Container high CPU usage"
+          description: "Container {{ $labels.name }} CPU usage is above 80%"
+
+      # Container high memory
+      - alert: ContainerHighMemory
+        expr: container_memory_usage_bytes / container_spec_memory_limit_bytes * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+          service: container
+        annotations:
+          summary: "Container high memory usage"
+          description: "Container {{ $labels.name }} memory usage is above 90%"
+
+      # Container restart loop
+      - alert: ContainerRestartLoop
+        expr: increase(container_restart_count[15m]) > 3
+        for: 5m
+        labels:
+          severity: warning
+          service: container
+        annotations:
+          summary: "Container restart loop"
+          description: "Container {{ $labels.name }} restarted {{ $value }} times in the last 15 minutes"
+
+  - name: database_sharding.rules
+    interval: 30s
+    rules:
+      # Shard imbalance alert
+      - alert: ShardDataImbalance
+        expr: olgulve:shard_data_balance_ratio > 0.3
+        for: 10m
+        labels:
+          severity: warning
+          service: database-sharding
+        annotations:
+          summary: "Database shard data imbalance detected"
+          description: "Shard data distribution is imbalanced (ratio: {{ $value }}). Consider rebalancing."
+
+      # Shard unavailable
+      - alert: ShardUnavailable
+        expr: up{job="shard-monitor"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: database-sharding
+        annotations:
+          summary: "Database shard unavailable"
+          description: "Database shard {{ $labels.shard_id }} is unavailable"
+
+      # High cross-shard query rate
+      - alert: HighCrossShardQueryRate
+        expr: olgulve:cross_shard_query_rate_5m > 100
+        for: 5m
+        labels:
+          severity: warning
+          service: database-sharding
+        annotations:
+          summary: "High cross-shard query rate"
+          description: "Cross-shard query rate is {{ $value }} queries/sec, indicating potential data model issues"
+
+      # Shard response time degradation
+      - alert: ShardResponseTimeDegradation
+        expr: olgulve:shard_response_time_p95 > 1.0
+        for: 5m
+        labels:
+          severity: warning
+          service: database-sharding
+        annotations:
+          summary: "Shard response time degradation"
+          description: "Shard {{ $labels.shard_id }} 95th percentile response time is {{ $value }}s"
+
+      # Shard connection pool exhaustion
+      - alert: ShardConnectionPoolExhaustion
+        expr: shard_connection_pool_active / shard_connection_pool_max * 100 > 90
+        for: 2m
+        labels:
+          severity: critical
+          service: database-sharding
+        annotations:
+          summary: "Shard connection pool exhaustion"
+          description: "Shard {{ $labels.shard_id }} connection pool is {{ $value }}% full"
+
+      # Tenant data concentration
+      - alert: TenantDataConcentration
+        expr: max(tenant_shard_data_percent) > 50
+        for: 10m
+        labels:
+          severity: warning
+          service: database-sharding
+        annotations:
+          summary: "Tenant data concentration detected"
+          description: "Tenant {{ $labels.tenant_id }} occupies {{ $value }}% of shard capacity"
+
+  - name: ai_services.rules
+    interval: 30s
+    rules:
+      # AI service queue backlog
+      - alert: AIServiceQueueBacklog
+        expr: olgulve:ai_queue_length > 1000
+        for: 10m
+        labels:
+          severity: warning
+          service: ai-services
+        annotations:
+          summary: "AI service queue backlog"
+          description: "AI processing queue has {{ $value }} pending items"
+
+      # AI model inference timeout
+      - alert: AIModelInferenceTimeout
+        expr: olgulve:ai_inference_time_p95 > 30
+        for: 5m
+        labels:
+          severity: warning
+          service: ai-services
+        annotations:
+          summary: "AI model inference timeout"
+          description: "AI model {{ $labels.model_name }} inference time is {{ $value }}s (95th percentile)"
+
+      # Low AI processing success rate
+      - alert: LowAIProcessingSuccessRate
+        expr: olgulve:ai_success_rate_5m < 95
+        for: 10m
+        labels:
+          severity: warning
+          service: ai-services
+        annotations:
+          summary: "Low AI processing success rate"
+          description: "AI processing success rate is {{ $value }}% over the last 5 minutes"
+
+  - name: business_metrics.rules
+    interval: 60s
+    rules:
+      # Low user activity
+      - alert: LowUserActivity
+        expr: olgulve:active_users_5m < 10
+        for: 15m
+        labels:
+          severity: info
+          metric_type: business
+        annotations:
+          summary: "Low user activity detected"
+          description: "Only {{ $value }} active users in the last 5 minutes"
+
+      # Document processing bottleneck
+      - alert: DocumentProcessingBottleneck
+        expr: olgulve:document_processing_rate_5m < 1
+        for: 10m
+        labels:
+          severity: warning
+          metric_type: business
+        annotations:
+          summary: "Document processing bottleneck"
+          description: "Document processing rate is only {{ $value }} documents/sec"
+
+      # Revenue tracking anomaly
+      - alert: RevenueTrackingAnomaly
+        expr: abs(olgulve:revenue_per_hour - olgulve:revenue_per_hour offset 24h) / olgulve:revenue_per_hour offset 24h > 0.5
+        for: 1h
+        labels:
+          severity: info
+          metric_type: business
+        annotations:
+          summary: "Revenue tracking anomaly"
+          description: "Revenue per hour has changed by >50% compared to yesterday"
+
+  - name: tenant_monitoring.rules
+    interval: 60s
+    rules:
+      # High tenant resource usage
+      - alert: HighTenantResourceUsage
+        expr: olgulve:tenant_request_rate_5m > 100
+        for: 10m
+        labels:
+          severity: warning
+          metric_type: tenant
+        annotations:
+          summary: "High tenant resource usage"
+          description: "Tenant {{ $labels.tenant_id }} is making {{ $value }} requests/sec"
+
+      # Tenant storage quota exceeded
+      - alert: TenantStorageQuotaExceeded
+        expr: olgulve:tenant_storage_usage > 10000000000  # 10GB
+        for: 5m
+        labels:
+          severity: warning
+          metric_type: tenant
+        annotations:
+          summary: "Tenant storage quota exceeded"
+          description: "Tenant {{ $labels.tenant_id }} is using {{ $value }} bytes of storage"
+
+  # ML Model Performance Monitoring Rules
+  - name: ml_model_performance.rules
+    interval: 30s
+    rules:
+      # Model accuracy degradation
+      - alert: ModelAccuracyDegradation
+        expr: model_accuracy < 0.85
+        for: 5m
+        labels:
+          severity: critical
+          service: ml-models
+        annotations:
+          summary: "Model accuracy degradation detected"
+          description: "Model {{ $labels.model_id }} accuracy is {{ $value }}, below critical threshold of 0.85"
+
+      # Model accuracy warning
+      - alert: ModelAccuracyWarning
+        expr: model_accuracy < 0.90
+        for: 10m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Model accuracy warning"
+          description: "Model {{ $labels.model_id }} accuracy is {{ $value }}, below warning threshold of 0.90"
+
+      # Model prediction latency high
+      - alert: ModelHighLatency
+        expr: histogram_quantile(0.95, model_prediction_latency_seconds) > 2.0
+        for: 5m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Model prediction latency too high"
+          description: "Model {{ $labels.model_id }} 95th percentile latency is {{ $value }}s"
+
+      # Model prediction latency critical
+      - alert: ModelCriticalLatency
+        expr: histogram_quantile(0.95, model_prediction_latency_seconds) > 5.0
+        for: 2m
+        labels:
+          severity: critical
+          service: ml-models
+        annotations:
+          summary: "Model prediction latency critical"
+          description: "Model {{ $labels.model_id }} 95th percentile latency is {{ $value }}s"
+
+      # High model error rate
+      - alert: ModelHighErrorRate
+        expr: rate(model_errors_total[5m]) / rate(model_predictions_total[5m]) * 100 > 5
+        for: 5m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "High model error rate"
+          description: "Model {{ $labels.model_id }} error rate is {{ $value }}%"
+
+      # Critical model error rate
+      - alert: ModelCriticalErrorRate
+        expr: rate(model_errors_total[5m]) / rate(model_predictions_total[5m]) * 100 > 10
+        for: 2m
+        labels:
+          severity: critical
+          service: ml-models
+        annotations:
+          summary: "Critical model error rate"
+          description: "Model {{ $labels.model_id }} error rate is {{ $value }}%"
+
+      # Model drift detected
+      - alert: ModelDriftDetected
+        expr: model_drift_score > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Model drift detected"
+          description: "Model {{ $labels.model_id }} drift score is {{ $value }} for {{ $labels.drift_type }}"
+
+      # Critical model drift
+      - alert: ModelCriticalDrift
+        expr: model_drift_score > 0.7
+        for: 2m
+        labels:
+          severity: critical
+          service: ml-models
+        annotations:
+          summary: "Critical model drift detected"
+          description: "Model {{ $labels.model_id }} critical drift score is {{ $value }} for {{ $labels.drift_type }}"
+
+      # Model rollback occurred
+      - alert: ModelRollbackTriggered
+        expr: increase(model_rollbacks_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: ml-models
+        annotations:
+          summary: "Model rollback triggered"
+          description: "Model {{ $labels.model_id }} rollback triggered due to {{ $labels.reason }}"
+
+      # Low model confidence
+      - alert: ModelLowConfidence
+        expr: histogram_quantile(0.5, model_confidence_score) < 0.6
+        for: 10m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Model producing low confidence predictions"
+          description: "Model {{ $labels.model_id }} median confidence is {{ $value }}"
+
+      # Model predictions volume drop
+      - alert: ModelPredictionVolumeDrop
+        expr: rate(model_predictions_total[5m]) < 0.1
+        for: 10m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Model prediction volume dropped"
+          description: "Model {{ $labels.model_id }} prediction rate is only {{ $value }}/sec"
+
+      # Model not making predictions
+      - alert: ModelNotMakingPredictions
+        expr: rate(model_predictions_total[5m]) == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: ml-models
+        annotations:
+          summary: "Model stopped making predictions"
+          description: "Model {{ $labels.model_id }} has not made any predictions in the last 5 minutes"
+
+  # A/B Testing Alert Rules
+  - name: ab_testing.rules
+    interval: 60s
+    rules:
+      # A/B test statistical significance achieved
+      - alert: ABTestSignificanceAchieved
+        expr: ab_test_significance_achieved == 1
+        for: 1m
+        labels:
+          severity: info
+          service: ml-models
+        annotations:
+          summary: "A/B test achieved statistical significance"
+          description: "A/B test {{ $labels.test_id }} has achieved statistical significance. Winner: {{ $labels.winner }}"
+
+      # A/B test variant performing poorly
+      - alert: ABTestVariantPerformingPoorly
+        expr: ab_test_variant_performance_ratio < 0.9
+        for: 30m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "A/B test variant performing poorly"
+          description: "A/B test {{ $labels.test_id }} variant {{ $labels.variant }} performance ratio is {{ $value }}"
+
+      # A/B test sample size insufficient
+      - alert: ABTestInsufficientSampleSize
+        expr: ab_test_sample_size < ab_test_minimum_sample_size and on() (time() - ab_test_start_time) > 604800  # 1 week
+        for: 1h
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "A/B test has insufficient sample size"
+          description: "A/B test {{ $labels.test_id }} has only {{ $value }} samples after 1 week"
+
+  # Champion/Challenger System Rules
+  - name: champion_challenger.rules
+    interval: 30s
+    rules:
+      # Challenger outperforming champion
+      - alert: ChallengerOutperformingChampion
+        expr: challenger_performance_score > champion_performance_score * 1.05
+        for: 1h
+        labels:
+          severity: info
+          service: ml-models
+        annotations:
+          summary: "Challenger model outperforming champion"
+          description: "Challenger {{ $labels.challenger_id }} score ({{ $labels.challenger_score }}) > Champion {{ $labels.champion_id }} score ({{ $labels.champion_score }})"
+
+      # Champion model performance degraded
+      - alert: ChampionModelDegraded
+        expr: champion_health_score < 70
+        for: 10m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Champion model performance degraded"
+          description: "Champion model {{ $labels.model_id }} health score is {{ $value }}"
+
+      # Champion model failing
+      - alert: ChampionModelFailing
+        expr: champion_health_score < 50
+        for: 5m
+        labels:
+          severity: critical
+          service: ml-models
+        annotations:
+          summary: "Champion model failing"
+          description: "Champion model {{ $labels.model_id }} health score is {{ $value }}"
+
+  # Feature Drift Detection Rules
+  - name: feature_drift.rules
+    interval: 60s
+    rules:
+      # Feature distribution shift
+      - alert: FeatureDistributionShift
+        expr: feature_drift_kl_divergence > 0.1
+        for: 30m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Feature distribution shift detected"
+          description: "Feature {{ $labels.feature_name }} KL divergence is {{ $value }} for model {{ $labels.model_id }}"
+
+      # Severe feature distribution shift
+      - alert: SevereFeatureDistributionShift
+        expr: feature_drift_kl_divergence > 0.5
+        for: 10m
+        labels:
+          severity: critical
+          service: ml-models
+        annotations:
+          summary: "Severe feature distribution shift detected"
+          description: "Feature {{ $labels.feature_name }} severe KL divergence is {{ $value }} for model {{ $labels.model_id }}"
+
+      # Missing feature values
+      - alert: MissingFeatureValues
+        expr: feature_null_ratio > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "High missing feature values"
+          description: "Feature {{ $labels.feature_name }} has {{ $value }}% null values for model {{ $labels.model_id }}"
+
+  # Model Resource Utilization Rules
+  - name: model_resources.rules
+    interval: 30s
+    rules:
+      # Model memory usage high
+      - alert: ModelHighMemoryUsage
+        expr: model_memory_usage_mb > 4000
+        for: 10m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Model high memory usage"
+          description: "Model {{ $labels.model_id }} is using {{ $value }}MB of memory"
+
+      # Model GPU utilization low
+      - alert: ModelLowGPUUtilization
+        expr: model_gpu_utilization < 20 and model_predictions_total > 0
+        for: 30m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Model low GPU utilization"
+          description: "Model {{ $labels.model_id }} GPU utilization is only {{ $value }}%"
+
+      # Model CPU usage high
+      - alert: ModelHighCPUUsage
+        expr: model_cpu_usage_percent > 80
+        for: 10m
+        labels:
+          severity: warning
+          service: ml-models
+        annotations:
+          summary: "Model high CPU usage"
+          description: "Model {{ $labels.model_id }} CPU usage is {{ $value }}%"

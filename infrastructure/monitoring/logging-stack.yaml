@@ -1,0 +1,887 @@
+---
+# OLGulve Centralized Logging Infrastructure
+# ELK Stack (Elasticsearch, Logstash, Kibana) + Filebeat
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: logging
+  labels:
+    name: logging
+
+---
+# Elasticsearch StatefulSet
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: elasticsearch
+  namespace: logging
+spec:
+  serviceName: elasticsearch
+  replicas: 3
+  selector:
+    matchLabels:
+      app: elasticsearch
+  template:
+    metadata:
+      labels:
+        app: elasticsearch
+    spec:
+      initContainers:
+      - name: configure-sysctl
+        image: busybox:1.35
+        command: ["sysctl", "-w", "vm.max_map_count=262144"]
+        securityContext:
+          privileged: true
+      - name: configure-permissions
+        image: busybox:1.35
+        command: ["sh", "-c", "chown -R 1000:1000 /usr/share/elasticsearch/data"]
+        volumeMounts:
+        - name: data
+          mountPath: /usr/share/elasticsearch/data
+      containers:
+      - name: elasticsearch
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.10.0
+        env:
+        - name: cluster.name
+          value: olgulve-logs
+        - name: node.name
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: discovery.seed_hosts
+          value: "elasticsearch-0.elasticsearch,elasticsearch-1.elasticsearch,elasticsearch-2.elasticsearch"
+        - name: cluster.initial_master_nodes
+          value: "elasticsearch-0,elasticsearch-1,elasticsearch-2"
+        - name: ES_JAVA_OPTS
+          value: "-Xms2g -Xmx2g"
+        - name: xpack.security.enabled
+          value: "true"
+        - name: xpack.security.transport.ssl.enabled
+          value: "true"
+        - name: xpack.security.transport.ssl.verification_mode
+          value: certificate
+        - name: xpack.security.transport.ssl.keystore.path
+          value: /usr/share/elasticsearch/config/elastic-certificates.p12
+        - name: xpack.security.transport.ssl.truststore.path
+          value: /usr/share/elasticsearch/config/elastic-certificates.p12
+        - name: ELASTIC_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: elasticsearch-credentials
+              key: password
+        ports:
+        - containerPort: 9200
+          name: http
+        - containerPort: 9300
+          name: transport
+        volumeMounts:
+        - name: data
+          mountPath: /usr/share/elasticsearch/data
+        - name: config
+          mountPath: /usr/share/elasticsearch/config/elasticsearch.yml
+          subPath: elasticsearch.yml
+        - name: certificates
+          mountPath: /usr/share/elasticsearch/config/elastic-certificates.p12
+          subPath: elastic-certificates.p12
+        resources:
+          requests:
+            memory: "4Gi"
+            cpu: "1000m"
+          limits:
+            memory: "8Gi"
+            cpu: "2000m"
+        livenessProbe:
+          httpGet:
+            path: /_cluster/health
+            port: 9200
+            scheme: HTTPS
+            httpHeaders:
+            - name: Authorization
+              value: Basic ZWxhc3RpYzpjaGFuZ2VtZQ==
+          initialDelaySeconds: 90
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /_cluster/health?local=true
+            port: 9200
+            scheme: HTTPS
+            httpHeaders:
+            - name: Authorization
+              value: Basic ZWxhc3RpYzpjaGFuZ2VtZQ==
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: config
+        configMap:
+          name: elasticsearch-config
+      - name: certificates
+        secret:
+          secretName: elasticsearch-certificates
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      storageClassName: fast-ssd
+      resources:
+        requests:
+          storage: 100Gi
+
+---
+# Elasticsearch Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch
+  namespace: logging
+spec:
+  clusterIP: None
+  selector:
+    app: elasticsearch
+  ports:
+  - port: 9200
+    name: http
+  - port: 9300
+    name: transport
+
+---
+# Elasticsearch ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elasticsearch-config
+  namespace: logging
+data:
+  elasticsearch.yml: |
+    cluster.name: olgulve-logs
+    network.host: 0.0.0.0
+    http.port: 9200
+    transport.port: 9300
+    
+    # Discovery
+    discovery.type: multi-node
+    
+    # Security
+    xpack.security.enabled: true
+    xpack.security.enrollment.enabled: true
+    xpack.security.http.ssl.enabled: true
+    xpack.security.http.ssl.key: certs/http.key
+    xpack.security.http.ssl.certificate: certs/http.crt
+    xpack.security.http.ssl.certificate_authorities: certs/ca.crt
+    
+    xpack.security.transport.ssl.enabled: true
+    xpack.security.transport.ssl.key: certs/transport.key
+    xpack.security.transport.ssl.certificate: certs/transport.crt
+    xpack.security.transport.ssl.certificate_authorities: certs/ca.crt
+    xpack.security.transport.ssl.verification_mode: certificate
+    
+    # Monitoring
+    xpack.monitoring.enabled: true
+    xpack.monitoring.collection.enabled: true
+    
+    # Machine Learning
+    xpack.ml.enabled: true
+    
+    # Watcher
+    xpack.watcher.enabled: true
+    
+    # Index Lifecycle Management
+    xpack.ilm.enabled: true
+    
+    # Performance settings
+    indices.memory.index_buffer_size: 30%
+    indices.queries.cache.size: 20%
+    indices.fielddata.cache.size: 25%
+    thread_pool.write.queue_size: 1000
+    thread_pool.search.queue_size: 1000
+
+---
+# Logstash Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logstash
+  namespace: logging
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: logstash
+  template:
+    metadata:
+      labels:
+        app: logstash
+    spec:
+      containers:
+      - name: logstash
+        image: docker.elastic.co/logstash/logstash:8.10.0
+        env:
+        - name: ELASTICSEARCH_HOSTS
+          value: "https://elasticsearch:9200"
+        - name: ELASTICSEARCH_USERNAME
+          value: "elastic"
+        - name: ELASTICSEARCH_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: elasticsearch-credentials
+              key: password
+        - name: ELASTICSEARCH_SSL_CERTIFICATE_VERIFICATION
+          value: "false"
+        - name: LS_JAVA_OPTS
+          value: "-Xms1g -Xmx1g"
+        ports:
+        - containerPort: 5044
+          name: beats
+        - containerPort: 9600
+          name: metrics
+        - containerPort: 5000
+          name: tcp
+        - containerPort: 514
+          name: syslog-udp
+          protocol: UDP
+        - containerPort: 514
+          name: syslog-tcp
+          protocol: TCP
+        volumeMounts:
+        - name: config
+          mountPath: /usr/share/logstash/pipeline
+        - name: patterns
+          mountPath: /usr/share/logstash/patterns
+        resources:
+          requests:
+            memory: "2Gi"
+            cpu: "500m"
+          limits:
+            memory: "4Gi"
+            cpu: "2000m"
+      volumes:
+      - name: config
+        configMap:
+          name: logstash-pipeline
+      - name: patterns
+        configMap:
+          name: logstash-patterns
+
+---
+# Logstash Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: logstash
+  namespace: logging
+spec:
+  selector:
+    app: logstash
+  ports:
+  - port: 5044
+    targetPort: 5044
+    name: beats
+  - port: 9600
+    targetPort: 9600
+    name: metrics
+  - port: 5000
+    targetPort: 5000
+    name: tcp
+  - port: 514
+    targetPort: 514
+    protocol: UDP
+    name: syslog-udp
+  - port: 514
+    targetPort: 514
+    protocol: TCP
+    name: syslog-tcp
+
+---
+# Logstash Pipeline ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logstash-pipeline
+  namespace: logging
+data:
+  logstash.conf: |
+    input {
+      beats {
+        port => 5044
+        ssl => true
+        ssl_certificate => "/etc/logstash/certs/logstash.crt"
+        ssl_key => "/etc/logstash/certs/logstash.key"
+      }
+      
+      tcp {
+        port => 5000
+        codec => json
+      }
+      
+      syslog {
+        port => 514
+        type => "syslog"
+      }
+      
+      http {
+        port => 8080
+        codec => json
+      }
+    }
+    
+    filter {
+      # Parse JSON logs
+      if [message] =~ /^\{/ {
+        json {
+          source => "message"
+        }
+      }
+      
+      # Parse Node.js/Express logs
+      if [app] == "api" or [app] == "web" {
+        grok {
+          match => {
+            "message" => "%{TIMESTAMP_ISO8601:timestamp} %{LOGLEVEL:level} %{GREEDYDATA:msg}"
+          }
+        }
+        
+        date {
+          match => [ "timestamp", "ISO8601" ]
+          target => "@timestamp"
+        }
+      }
+      
+      # Parse Python/AI service logs
+      if [app] == "ai-service" {
+        grok {
+          match => {
+            "message" => "%{TIMESTAMP_ISO8601:timestamp} - %{WORD:logger} - %{LOGLEVEL:level} - %{GREEDYDATA:msg}"
+          }
+        }
+      }
+      
+      # Parse Nginx access logs
+      if [type] == "nginx-access" {
+        grok {
+          match => {
+            "message" => '%{IPORHOST:remote_ip} - %{DATA:user} \[%{HTTPDATE:timestamp}\] "%{WORD:method} %{DATA:request} HTTP/%{NUMBER:http_version}" %{NUMBER:status} %{NUMBER:bytes} "%{DATA:referrer}" "%{DATA:user_agent}"'
+          }
+        }
+        
+        mutate {
+          convert => {
+            "status" => "integer"
+            "bytes" => "integer"
+          }
+        }
+        
+        geoip {
+          source => "remote_ip"
+          target => "geoip"
+        }
+      }
+      
+      # Parse PostgreSQL logs
+      if [type] == "postgresql" {
+        grok {
+          match => {
+            "message" => "%{TIMESTAMP_ISO8601:timestamp} %{TZ:timezone} \[%{NUMBER:pid}\] %{LOGLEVEL:level}: %{GREEDYDATA:msg}"
+          }
+        }
+      }
+      
+      # Add environment and cluster metadata
+      mutate {
+        add_field => {
+          "environment" => "${ENVIRONMENT:production}"
+          "cluster" => "${CLUSTER_NAME:olgulve-prod}"
+          "region" => "${AWS_REGION:eu-north-1}"
+        }
+      }
+      
+      # Remove sensitive data
+      mutate {
+        remove_field => [ "password", "token", "secret", "api_key", "authorization" ]
+      }
+    }
+    
+    output {
+      elasticsearch {
+        hosts => ["${ELASTICSEARCH_HOSTS}"]
+        index => "olgulve-%{[app]}-%{+YYYY.MM.dd}"
+        user => "${ELASTICSEARCH_USERNAME}"
+        password => "${ELASTICSEARCH_PASSWORD}"
+        ssl => true
+        ssl_certificate_verification => false
+        template_name => "olgulve"
+        template => "/usr/share/logstash/templates/olgulve-template.json"
+        template_overwrite => true
+        ilm_enabled => true
+        ilm_rollover_alias => "olgulve"
+        ilm_pattern => "{now/d}-000001"
+        ilm_policy => "olgulve-policy"
+      }
+      
+      # Send critical errors to monitoring
+      if [level] == "ERROR" or [level] == "FATAL" {
+        http {
+          url => "${ALERT_WEBHOOK_URL}"
+          http_method => "post"
+          format => "json"
+        }
+      }
+      
+      # Metrics output
+      if [type] == "metrics" {
+        influxdb {
+          host => "${INFLUXDB_HOST}"
+          port => 8086
+          db => "olgulve_metrics"
+          measurement => "application_metrics"
+          send_as_tags => ["app", "environment", "host"]
+        }
+      }
+    }
+
+---
+# Kibana Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kibana
+  namespace: logging
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: kibana
+  template:
+    metadata:
+      labels:
+        app: kibana
+    spec:
+      containers:
+      - name: kibana
+        image: docker.elastic.co/kibana/kibana:8.10.0
+        env:
+        - name: ELASTICSEARCH_HOSTS
+          value: "https://elasticsearch:9200"
+        - name: ELASTICSEARCH_USERNAME
+          value: "elastic"
+        - name: ELASTICSEARCH_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: elasticsearch-credentials
+              key: password
+        - name: ELASTICSEARCH_SSL_VERIFICATIONMODE
+          value: "none"
+        - name: SERVER_NAME
+          value: "kibana.olgulve.no"
+        - name: SERVER_HOST
+          value: "0.0.0.0"
+        - name: XPACK_SECURITY_ENABLED
+          value: "true"
+        - name: XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY
+          valueFrom:
+            secretKeyRef:
+              name: kibana-encryption
+              key: key
+        ports:
+        - containerPort: 5601
+          name: http
+        volumeMounts:
+        - name: config
+          mountPath: /usr/share/kibana/config/kibana.yml
+          subPath: kibana.yml
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /api/status
+            port: 5601
+          initialDelaySeconds: 120
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /api/status
+            port: 5601
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: config
+        configMap:
+          name: kibana-config
+
+---
+# Kibana Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: kibana
+  namespace: logging
+spec:
+  selector:
+    app: kibana
+  ports:
+  - port: 5601
+    targetPort: 5601
+    name: http
+
+---
+# Kibana ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kibana-config
+  namespace: logging
+data:
+  kibana.yml: |
+    server.name: kibana
+    server.host: "0.0.0.0"
+    server.port: 5601
+    
+    elasticsearch.hosts: ["https://elasticsearch:9200"]
+    elasticsearch.username: "kibana_system"
+    elasticsearch.password: "${KIBANA_PASSWORD}"
+    elasticsearch.ssl.verificationMode: none
+    
+    # Security
+    xpack.security.enabled: true
+    xpack.security.encryptionKey: "${ENCRYPTION_KEY}"
+    xpack.security.sessionTimeout: 600000
+    xpack.security.session.idleTimeout: 1800000
+    xpack.security.session.lifespan: 86400000
+    
+    # Monitoring
+    xpack.monitoring.enabled: true
+    xpack.monitoring.ui.enabled: true
+    xpack.monitoring.kibana.collection.enabled: true
+    
+    # Reporting
+    xpack.reporting.enabled: true
+    xpack.reporting.encryptionKey: "${REPORTING_KEY}"
+    xpack.reporting.capture.browser.chromium.disableSandbox: true
+    
+    # Machine Learning
+    xpack.ml.enabled: true
+    
+    # APM
+    xpack.apm.enabled: true
+    xpack.apm.ui.enabled: true
+    
+    # Alerting
+    xpack.alerting.enabled: true
+    xpack.actions.enabled: true
+    
+    # Saved Objects
+    xpack.encryptedSavedObjects.encryptionKey: "${SAVED_OBJECTS_KEY}"
+    
+    # Telemetry
+    telemetry.enabled: false
+    telemetry.optIn: false
+    
+    # Custom branding
+    server.customResponseHeaders: {
+      "X-Frame-Options": "DENY",
+      "X-Content-Type-Options": "nosniff",
+      "X-XSS-Protection": "1; mode=block",
+      "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+    }
+
+---
+# Filebeat DaemonSet
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: filebeat
+  namespace: logging
+spec:
+  selector:
+    matchLabels:
+      app: filebeat
+  template:
+    metadata:
+      labels:
+        app: filebeat
+    spec:
+      serviceAccountName: filebeat
+      containers:
+      - name: filebeat
+        image: docker.elastic.co/beats/filebeat:8.10.0
+        args: [
+          "-c", "/etc/filebeat.yml",
+          "-e",
+        ]
+        env:
+        - name: ELASTICSEARCH_HOST
+          value: "https://elasticsearch:9200"
+        - name: ELASTICSEARCH_USERNAME
+          value: "elastic"
+        - name: ELASTICSEARCH_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: elasticsearch-credentials
+              key: password
+        - name: LOGSTASH_HOST
+          value: "logstash:5044"
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        securityContext:
+          runAsUser: 0
+        volumeMounts:
+        - name: config
+          mountPath: /etc/filebeat.yml
+          subPath: filebeat.yml
+        - name: data
+          mountPath: /usr/share/filebeat/data
+        - name: varlog
+          mountPath: /var/log
+          readOnly: true
+        - name: varlibdockercontainers
+          mountPath: /var/lib/docker/containers
+          readOnly: true
+        - name: dockersock
+          mountPath: /var/run/docker.sock
+          readOnly: true
+        resources:
+          requests:
+            memory: "200Mi"
+            cpu: "100m"
+          limits:
+            memory: "500Mi"
+            cpu: "200m"
+      volumes:
+      - name: config
+        configMap:
+          name: filebeat-config
+      - name: data
+        emptyDir: {}
+      - name: varlog
+        hostPath:
+          path: /var/log
+      - name: varlibdockercontainers
+        hostPath:
+          path: /var/lib/docker/containers
+      - name: dockersock
+        hostPath:
+          path: /var/run/docker.sock
+
+---
+# Filebeat ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: filebeat-config
+  namespace: logging
+data:
+  filebeat.yml: |
+    filebeat.inputs:
+    - type: container
+      paths:
+        - /var/log/containers/*.log
+      processors:
+        - add_kubernetes_metadata:
+            host: ${NODE_NAME}
+            matchers:
+            - logs_path:
+                logs_path: "/var/log/containers/"
+        - drop_event:
+            when:
+              or:
+                - equals:
+                    kubernetes.namespace: "kube-system"
+                - equals:
+                    kubernetes.namespace: "kube-public"
+    
+    - type: log
+      enabled: true
+      paths:
+        - /var/log/syslog
+        - /var/log/auth.log
+      fields:
+        type: syslog
+    
+    - type: log
+      enabled: true
+      paths:
+        - /var/log/nginx/*.log
+      fields:
+        type: nginx
+    
+    processors:
+      - add_host_metadata:
+          when.not.contains:
+            tags: forwarded
+      - add_docker_metadata: ~
+      - add_kubernetes_metadata: ~
+      - decode_json_fields:
+          fields: ["message"]
+          target: ""
+          overwrite_keys: true
+          process_array: true
+          max_depth: 2
+    
+    output.logstash:
+      hosts: ["${LOGSTASH_HOST}"]
+      ssl.enabled: true
+      ssl.certificate_authorities: ["/etc/filebeat/certs/ca.crt"]
+      ssl.certificate: "/etc/filebeat/certs/filebeat.crt"
+      ssl.key: "/etc/filebeat/certs/filebeat.key"
+      bulk_max_size: 2048
+      worker: 2
+      loadbalance: true
+    
+    logging.level: info
+    logging.to_files: true
+    logging.files:
+      path: /var/log/filebeat
+      name: filebeat
+      keepfiles: 7
+      permissions: 0644
+
+---
+# ServiceAccount for Filebeat
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: filebeat
+  namespace: logging
+
+---
+# ClusterRole for Filebeat
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: filebeat
+rules:
+- apiGroups: [""]
+  resources:
+  - namespaces
+  - pods
+  - nodes
+  verbs: ["get", "watch", "list"]
+
+---
+# ClusterRoleBinding for Filebeat
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: filebeat
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: filebeat
+subjects:
+- kind: ServiceAccount
+  name: filebeat
+  namespace: logging
+
+---
+# Curator CronJob for Index Management
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: elasticsearch-curator
+  namespace: logging
+spec:
+  schedule: "0 1 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: curator
+            image: bitnami/elasticsearch-curator:5.8.4
+            command: ["curator"]
+            args: ["--config", "/etc/curator/config.yml", "/etc/curator/actions.yml"]
+            volumeMounts:
+            - name: config
+              mountPath: /etc/curator
+          volumes:
+          - name: config
+            configMap:
+              name: curator-config
+          restartPolicy: OnFailure
+
+---
+# Curator ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: curator-config
+  namespace: logging
+data:
+  config.yml: |
+    client:
+      hosts:
+        - elasticsearch
+      port: 9200
+      url_prefix:
+      use_ssl: True
+      certificate:
+      client_cert:
+      client_key:
+      ssl_no_validate: True
+      username: elastic
+      password: ${ELASTICSEARCH_PASSWORD}
+      timeout: 30
+      master_only: False
+    logging:
+      loglevel: INFO
+      logfile:
+      logformat: default
+  
+  actions.yml: |
+    actions:
+      1:
+        action: delete_indices
+        description: Delete indices older than 30 days
+        options:
+          ignore_empty_list: True
+        filters:
+        - filtertype: pattern
+          kind: prefix
+          value: olgulve-
+        - filtertype: age
+          source: name
+          direction: older
+          timestring: '%Y.%m.%d'
+          unit: days
+          unit_count: 30
+      2:
+        action: forcemerge
+        description: Force merge indices older than 2 days
+        options:
+          max_num_segments: 1
+          ignore_empty_list: True
+        filters:
+        - filtertype: pattern
+          kind: prefix
+          value: olgulve-
+        - filtertype: age
+          source: name
+          direction: older
+          timestring: '%Y.%m.%d'
+          unit: days
+          unit_count: 2
+      3:
+        action: snapshot
+        description: Snapshot indices
+        options:
+          repository: backup-repository
+          name: snapshot-%Y%m%d%H%M%S
+          ignore_empty_list: True
+        filters:
+        - filtertype: pattern
+          kind: prefix
+          value: olgulve-

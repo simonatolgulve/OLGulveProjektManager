@@ -1,0 +1,102 @@
+[
+  {
+    "address": "Nørrebrogade 45",
+    "city": "København N",
+    "postalCode": "2200"
+  },
+  {
+    "address": "Vesterbrogade 88",
+    "city": "København V", 
+    "postalCode": "1620"
+  },
+  {
+    "address": "Østerbrogade 122",
+    "city": "København Ø",
+    "postalCode": "2100"
+  },
+  {
+    "address": "Strøget 15",
+    "city": "København K",
+    "postalCode": "1160"
+  },
+  {
+    "address": "Amagerbrogade 200",
+    "city": "København S",
+    "postalCode": "2300"
+  },
+  {
+    "address": "Frederiksberg Allé 33",
+    "city": "Frederiksberg",
+    "postalCode": "1820"
+  },
+  {
+    "address": "Strandvejen 165",
+    "city": "Hellerup",
+    "postalCode": "2900"
+  },
+  {
+    "address": "Hovedgaden 89",
+    "city": "Roskilde",
+    "postalCode": "4000"
+  },
+  {
+    "address": "Algade 57",
+    "city": "Odense",
+    "postalCode": "5000"
+  },
+  {
+    "address": "Nørregade 12",
+    "city": "Århus",
+    "postalCode": "8000"
+  },
+  {
+    "address": "Vestergade 44",
+    "city": "Aalborg",
+    "postalCode": "9000"
+  },
+  {
+    "address": "Torvet 7",
+    "city": "Esbjerg",
+    "postalCode": "6700"
+  },
+  {
+    "address": "Banegårdspladsen 9",
+    "city": "Vejle",
+    "postalCode": "7100"
+  },
+  {
+    "address": "Store Torv 21",
+    "city": "Horsens",
+    "postalCode": "8700"
+  },
+  {
+    "address": "Borgergade 66",
+    "city": "Kolding",
+    "postalCode": "6000"
+  },
+  {
+    "address": "Rådhuspladsen 3",
+    "city": "Herning",
+    "postalCode": "7400"
+  },
+  {
+    "address": "Søndergade 18",
+    "city": "Silkeborg",
+    "postalCode": "8600"
+  },
+  {
+    "address": "Jernbanegade 77",
+    "city": "Næstved",
+    "postalCode": "4700"
+  },
+  {
+    "address": "Havnegade 25",
+    "city": "Helsingør",
+    "postalCode": "3000"
+  },
+  {
+    "address": "Lyngby Hovedgade 155",
+    "city": "Lyngby",
+    "postalCode": "2800"
+  }
+]
